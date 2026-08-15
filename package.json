@@ -1,0 +1,88 @@
+{
+  "name": "@lc2panda/dsh-im-channels",
+  "version": "0.3.1",
+  "description": "DeepSeek Harness unified IM channels plugin - WeChat & Feishu/Lark with Web UI configuration",
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./client": {
+      "types": "./lib/client/index.d.ts",
+      "default": "./lib/client/index.js"
+    }
+  },
+  "files": [
+    "lib",
+    "src",
+    "setup.js",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc && tsc -p tsconfig.client.json",
+    "dev": "tsc --watch",
+    "test": "bun test",
+    "setup": "node setup.js",
+    "setup:wechat": "node lib/shared/wechat-login.js",
+    "setup:feishu": "node lib/shared/feishu-login.js",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "cordis",
+    "wechat",
+    "weixin",
+    "feishu",
+    "lark",
+    "im",
+    "messaging",
+    "chatbot",
+    "unified-channel",
+    "web-ui"
+  ],
+  "author": "lc2panda",
+  "license": "MIT",
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.1",
+    "@deepseek-ai/dsh-agent": "^0.1.0-rc.6",
+    "@deepseek-ai/dsh-session": "^0.1.0-rc.6",
+    "@deepseek-ai/dsh-tools": "^0.1.0-rc.6",
+    "@deepseek-ai/schemastery": "^3.18.1",
+    "react": "^18.0.0"
+  },
+  "dependencies": {
+    "@larksuiteoapi/node-sdk": "^1.73.0",
+    "qrcode": "^1.5.4",
+    "qrcode-terminal": "^0.12.0",
+    "silk-wasm": "^3.6.0",
+    "zod": "^3.23.0"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "^4.0.1",
+    "@deepseek-ai/dsh-agent": "^0.1.0-rc.6",
+    "@deepseek-ai/dsh-session": "^0.1.0-rc.6",
+    "@deepseek-ai/dsh-tools": "^0.1.0-rc.6",
+    "@deepseek-ai/schemastery": "^3.18.1",
+    "@types/node": "^22.0.0",
+    "@types/qrcode": "^1.5.5",
+    "@types/qrcode-terminal": "^0.12.2",
+    "@types/react": "^18.2.0",
+    "typescript": "^5.7.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lc2panda/dsh-im-channels.git"
+  },
+  "homepage": "https://github.com/lc2panda/dsh-im-channels#readme",
+  "bugs": {
+    "url": "https://github.com/lc2panda/dsh-im-channels/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
+}

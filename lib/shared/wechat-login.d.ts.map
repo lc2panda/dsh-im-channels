@@ -1,0 +1,1 @@
+{"version":3,"file":"wechat-login.d.ts","sourceRoot":"","sources":["../../src/shared/wechat-login.ts"],"names":[],"mappings":"AAAA;;GAEG;AAMH,UAAU,iBAAiB;IACzB,KAAK,EAAE,MAAM,CAAA;IACb,OAAO,EAAE,MAAM,CAAA;CAChB;AAED,wBAAwB;AACxB,wBAAsB,WAAW,CAAC,QAAQ,EAAE,MAAM,GAAG,OAAO,CAAC,iBAAiB,CAAC,CA2G9E;AAED,eAAe;AACf,wBAAsB,cAAc,CAAC,QAAQ,CAAC,EAAE,MAAM,iBAgBrD"}

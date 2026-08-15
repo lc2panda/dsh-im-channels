@@ -1,0 +1,338 @@
+/**
+ * IM 频道配置页面样式
+ */
+
+.im-channels-settings {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.settings-header {
+  margin-bottom: 32px;
+}
+
+.settings-header h2 {
+  font-size: 24px;
+  font-weight: 600;
+  margin-bottom: 8px;
+  color: var(--text-primary, #1f2937);
+}
+
+.settings-header .description {
+  font-size: 14px;
+  color: var(--text-secondary, #6b7280);
+  line-height: 1.5;
+}
+
+/* 标签页 */
+.settings-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--border-color, #e5e7eb);
+}
+
+.tab-button {
+  padding: 12px 24px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-secondary, #6b7280);
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.tab-button:hover {
+  color: var(--text-primary, #1f2937);
+}
+
+.tab-button.active {
+  color: var(--primary-color, #3b82f6);
+  border-bottom-color: var(--primary-color, #3b82f6);
+}
+
+/* 配置内容区 */
+.settings-content {
+  min-height: 400px;
+}
+
+.config-header {
+  margin-bottom: 24px;
+}
+
+.config-header h3 {
+  font-size: 18px;
+  font-weight: 600;
+  margin-bottom: 4px;
+  color: var(--text-primary, #1f2937);
+}
+
+.config-header p {
+  font-size: 14px;
+  color: var(--text-secondary, #6b7280);
+}
+
+.config-body {
+  background: var(--bg-secondary, #f9fafb);
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 8px;
+  padding: 32px;
+}
+
+/* 按钮样式 */
+.primary-button {
+  padding: 10px 20px;
+  font-size: 14px;
+  font-weight: 500;
+  color: white;
+  background: var(--primary-color, #3b82f6);
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.primary-button:hover:not(:disabled) {
+  background: var(--primary-color-hover, #2563eb);
+}
+
+.primary-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.secondary-button {
+  padding: 10px 20px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-secondary, #6b7280);
+  background: white;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.secondary-button:hover {
+  background: var(--bg-secondary, #f9fafb);
+}
+
+/* 微信配置 */
+.wechat-config .idle-state,
+.wechat-config .loading-state {
+  text-align: center;
+  padding: 40px;
+}
+
+.wechat-config .idle-state p {
+  margin-bottom: 16px;
+  color: var(--text-secondary, #6b7280);
+}
+
+.spinner {
+  width: 40px;
+  height: 40px;
+  margin: 0 auto 16px;
+  border: 4px solid var(--border-color, #e5e7eb);
+  border-top-color: var(--primary-color, #3b82f6);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.qrcode-state {
+  text-align: center;
+  padding: 24px;
+}
+
+.qrcode-state .instruction {
+  font-size: 16px;
+  font-weight: 500;
+  margin-bottom: 24px;
+  color: var(--text-primary, #1f2937);
+}
+
+.qrcode-container {
+  display: inline-block;
+  padding: 16px;
+  background: white;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 8px;
+  margin-bottom: 16px;
+}
+
+.qrcode-container svg {
+  display: block;
+}
+
+.qrcode-state .hint {
+  font-size: 14px;
+  color: var(--text-secondary, #6b7280);
+  margin-bottom: 24px;
+}
+
+/* 成功状态 */
+.success-state {
+  text-align: center;
+  padding: 40px;
+}
+
+.success-icon {
+  font-size: 48px;
+  margin-bottom: 16px;
+}
+
+.success-state h4 {
+  font-size: 18px;
+  font-weight: 600;
+  margin-bottom: 8px;
+  color: var(--text-primary, #1f2937);
+}
+
+.success-state p {
+  font-size: 14px;
+  color: var(--text-secondary, #6b7280);
+  margin-bottom: 24px;
+}
+
+.next-steps {
+  text-align: left;
+  max-width: 500px;
+  margin: 24px auto;
+  padding: 16px;
+  background: var(--bg-info, #eff6ff);
+  border: 1px solid var(--border-info, #bfdbfe);
+  border-radius: 6px;
+}
+
+.next-steps h5 {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 8px;
+  color: var(--text-primary, #1f2937);
+}
+
+.next-steps ol {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 14px;
+  color: var(--text-secondary, #6b7280);
+  line-height: 1.8;
+}
+
+/* 错误状态 */
+.error-state {
+  text-align: center;
+  padding: 40px;
+}
+
+.error-icon {
+  font-size: 48px;
+  margin-bottom: 16px;
+}
+
+.error-state h4 {
+  font-size: 18px;
+  font-weight: 600;
+  margin-bottom: 8px;
+  color: var(--text-primary, #1f2937);
+}
+
+.error-state .error-message {
+  font-size: 14px;
+  color: var(--error-color, #ef4444);
+  margin-bottom: 24px;
+}
+
+/* 飞书配置表单 */
+.feishu-form {
+  max-width: 500px;
+}
+
+.form-help {
+  margin-bottom: 24px;
+  padding: 16px;
+  background: var(--bg-info, #eff6ff);
+  border: 1px solid var(--border-info, #bfdbfe);
+  border-radius: 6px;
+  font-size: 14px;
+}
+
+.form-help p {
+  font-weight: 600;
+  margin-bottom: 8px;
+  color: var(--text-primary, #1f2937);
+}
+
+.form-help ol {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--text-secondary, #6b7280);
+  line-height: 1.8;
+}
+
+.form-help a {
+  color: var(--primary-color, #3b82f6);
+  text-decoration: none;
+}
+
+.form-help a:hover {
+  text-decoration: underline;
+}
+
+.form-field {
+  margin-bottom: 16px;
+}
+
+.form-field label {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+  margin-bottom: 6px;
+  color: var(--text-primary, #1f2937);
+}
+
+.form-field input,
+.form-field select {
+  width: 100%;
+  padding: 10px 12px;
+  font-size: 14px;
+  color: var(--text-primary, #1f2937);
+  background: white;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 6px;
+  transition: border-color 0.2s;
+}
+
+.form-field input:focus,
+.form-field select:focus {
+  outline: none;
+  border-color: var(--primary-color, #3b82f6);
+}
+
+.form-field input:disabled,
+.form-field select:disabled {
+  background: var(--bg-disabled, #f3f4f6);
+  cursor: not-allowed;
+}
+
+.feishu-form .error-message {
+  padding: 12px;
+  margin-bottom: 16px;
+  font-size: 14px;
+  color: var(--error-color, #ef4444);
+  background: var(--bg-error, #fef2f2);
+  border: 1px solid var(--border-error, #fecaca);
+  border-radius: 6px;
+}
+
+.feishu-form button[type="submit"] {
+  width: 100%;
+  margin-top: 8px;
+}
