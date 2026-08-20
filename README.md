@@ -1,0 +1,175 @@
+# dsh-im-plugin
+
+DeepSeek Harness 的 IM（即时通讯）接入插件，支持在个人微信中无缝接管使用 dsh。
+
+通道架构经过抽象，微信 iLink 是第一通道，后续可无损扩展至钉钉、QQ 等其他 IM。
+
+## 版本
+
+- 插件：0.3.0（预设 / 命令 / 多 workspace / 接管会话 / 完整媒体 / 原生 markdown）
+- 支持 dsh：0.1.0-rc.7+
+- 微信通道：@wechatbot/wechatbot 2.2.0+（腾讯 iLink Bot API）
+
+## 核心能力（已完整实现）
+
+| 能力 | 实现方式 |
+|------|----------|
+| **Agent 预设** | `ctx.agentPresets.mount()` 挂载默认预设（persona/工具/提示词） |
+| **Slash 命令** | `ctx.commands.execute()` 无缝兼容 dsh 全部命令，另内置 `/workspace` `/chat` `/status` `/帮助` |
+| **多 workspace** | 按 `(channel, user, workspace)` 派生隔离 session，`workspaceRegistry.create/attachSession` 管理归组 |
+| **接管已有对话** | `agents.resume()` 复起任意持久化 session，承担 `/chat bind` 模式，与 GUI/web 支持同一份上下文 |
+| **完整媒体** | 图片/语音转文字/文件/视频下载至 workspace、引用提取、出站自动路由（image/video/file/url） |
+| **输入状态** | `sendTyping/stopTyping`（企业微信平台特性） |
+| **原生 markdown** | 微信原生支持 md 渲染，默认保留原始文本（`stripMarkdown: false`） |
+| **超长分段** | 超过单条字符上限自动按段落切多条，巨长再转 `.txt` 附加文件 |
+| **一次性回发** | iLink 协议无编辑/追加端点，整轮完成后一次性发回（避免多段刷屏） |
+
+## 目录结构
+
+```
+dsh-im-plugin/
+├── src/
+│   ├── index.ts            # 插件入口 apply() + 事件订阅 + 命令注册
+│   ├── config.ts           # Config schema（schemastery 校验）
+│   ├── bridge.ts           # 通道无关桥接层（agent 管理 + 多 workspace 路由 + 命令执行）
+│   ├── types.ts            # 通道抽象接口（ImChannel / ImMessage / ImAttachment / ImSendContent）
+│   └── channels/
+│       └── wechat.ts       # 微信 iLink 通道（实现 ImChannel）
+├── dist/                   # @deepseek-ai/dsh-lib build 插件的完整产物
+├── docs/                   # 设计与任务跟踪文档
+│   ├── DESIGN.md           # 详细设计规范（含真实 API 佐证）
+│   └── TODO.md             # 当前任务状态
+└── package.json
+```
+
+## 快速开始
+
+### 1. 安装到 profile
+
+```bash
+cd ~/.dsh/profiles/web
+# 若已通过 npm link / pnpm add 安装，检查 node_modules/dsh-im-plugin 是否指向本包
+
+# 体验最新 build：
+bump=`date +%s` # 以最新 src 构建
+cd /Users/panda/Desktop/dsh/dsh-im-plugin && npx tsc -p tsconfig.json && cd -
+```
+
+### 2. 配置 profile
+
+在 `~/.dsh/profiles/web/package.json` 的 `bundles` 中确认含 `dsh-im-plugin`：
+
+```json
+"bundles": [
+  "@deepseek-ai/dsh",
+  "dsh-im-plugin"
+]
+```
+
+### 3. 启动 dsh
+
+```bash
+dsh web
+# 或先用 TUI / headless 测试：dsh headless / dsh tui
+```
+
+按终端提示用微信扫描二维码登录。
+
+## 内置 DSH 命令（迁移 GUI 可用）
+
+| 命令 | 说明 |
+|------|------|
+| `/workspace` | 列出全部工作空间（编号 / 标题 / 路径 / 会话数 / 当前激活 ✅） |
+| `/workspace use <序号\|标题\|路径>` | 切换激活工作空间（下一条消息将进入该空间的新会话） |
+| `/workspace add <路径> [标题]` | 注册新工作空间（路径+可选标题） |
+| `/status` | 查看当前激活工作空间、预设、模型、是否接管某对话 |
+| `/chat` | 列出当前工作空间下可接管的会话（**已剔除归档**；名字与 web 端一致——`sessionTitle` 服务的 `session/title` 快照；含事件数、live 状态、当前绑定） |
+| `/chat bind <序号\|前缀>` | 接管该会话（**绑定前验证可达性**，失败立即返回原因；后续消息与 GUI/web 同一份上下文） |
+| `/chat new` | 解除接管，同时**强制开全新独立 IM 对话**（新 sessionId，旧会话保留不动） |
+| `/帮助` 或 `/help` | 发回内置使用手册（微信查看；仓库根 `USAGE.md` 同内容） |
+| `/compact` | 压缩会话上下文（原生 dsh-command-compact 命令） |
+| `/goal`、`/feedback`、`/plan` | 标准 dsh 命令，开箱可用 |
+
+## 微信消息支持类型
+
+### 入站（用户发给 agent）
+
+| 类型 | 处理方式 |
+|------|----------|
+| 文本 | 直接转发 |
+| `/命令` | 优先 `commands.execute` 解析；未识别回普通文本 followup |
+| 图片 | rc.8：`attachments.saveImages()` 入库 → **真 ImageBlock** 进消息（多模态直接看图）+ 落盘 `.im-attachments/` 双轨；命令也可携带图片（`EncodedImageAttachment`） |
+| 语音 | 转文字文本（若有）→ 模型可读；无转写则保存为 WAV |
+| 文件 | 下载 → 保存到 workspace + 路径注入（agent 可读） |
+| 视频 | 下载 → 保存到 workspace + 路径注入 |
+| 引用消息 | 前缀补全引用上下文（`[引用 xxx: ...]`） |
+
+### 出站（agent 回复给用户）
+
+| 类型 | 处理方式 |
+|------|----------|
+| 文本 | 默认；超长时按段落切多条 |
+| 图片/视频 | 根据 `{buffer, fileName}` 扩展名自动路由 |
+| 文件 | 直接发送 |
+| URL | 直接发送（ilink bot 可渲染链接卡片） |
+| 其他 | 超长转 `.txt` 文件附件 |
+
+## 配置示例
+
+```yaml
+dsh-im-plugin:
+  workspace:
+    dir: ~/.dsh/mobile-workspace
+    title: mobile
+  channels:
+    wechat:
+      storageDir: ~/.wechatbot
+      logLevel: info
+      botAgent: dsh-im-plugin/0.1.0
+      downloadMedia: true
+  agent:
+    preset: ""           # 空串 = 默认预设（香草")。
+    provider: ""          # 空串 = 默认模型选择
+    model: ""             # 空串 = 默认模型选择
+    maxTokens: 0          # 0 = 不限制（取 dsh 默认）
+  streaming:
+    enabled: true
+    flushChars: 240       # 首段达该字符数且有中文边界即先发
+    flushIntervalMs: 1500 # 间隔该毫秒仍未到边界也强制发一次
+  maxReplyLength: 4000    # 分段长度（超出则转文件）
+  stripMarkdown: true
+  typingIndicator: true
+  inboundMedia: true
+```
+
+## 依赖说明
+
+**注意**：本包 `node_modules/@deepseek-ai/` 不需要本地安装任何 dsh 包。所有 `@deepseek-ai/*` 都通过 tsconfig `paths` 映射到全局 dsh 安装目录进行类型检查，运行时由 profile 的 dsh-node_modules 提供。本地不要保留旧版本副本（曾因装到 v0.0.1-rc.1 陈旧版本导致类型混乱）。
+
+## 扩展新通道
+
+Prometheus 流程：实现 `src/types.ts` 中的 `ImChannel` 接口，然后在 `src/index.ts` 的 `apply()` 配置中注入即可。钉钉/QQ/飞书 只需：
+
+1. 引用其 SDK（如 `@dingtalk/dingtalk-sdk`）
+2. 以保持接口签名：`name`, `start()`, `stop()`, `onMessage()`, `send()`, `sendTyping?`
+3. 在 `config.channels` 下新增对应字段即可零改动接入桥接核心。
+
+## 常见排错
+
+| 报错 | 原因 | 解决 |
+|------|------|------|
+| `PresetMountError ... loader entries failed to apply ... service "systemPrompt" has been registered` | 用户预设 yml 把 `dsh-system-prompt`（服务主包）当 section 注入器重复列条目 | preset 里不允许直接列 dsh-system-prompt 多次（service 在同一 scope 只能提供一个）——把内容并进 `persona.config.text` |
+| `Property 'agents' does not exist on type 'Context'` | Context 类型解析混乱（有两份 cordis） | 别本地装 `@deepseek-ai/*`（已通过 tsconfig paths 映射到全局） |
+| `The default preset "xxx" could not be discovered.` | 默认预设 id 未找到（settings/config.default 指向不存在预设） | 在 `~/.dsh/.agent-presets/` 创建对应 id 目录并完善 `agent.cordis.yml`，或改 config `agent.preset` 指向存在的预设 id |
+| 微信登录成功后发消息无响应 | peer `dsh-llm` 版本不匹配 | 确保 profile 里 `@deepseek-ai/*` 全是 0.1.0-rc.6，与全局 dsh 一致 |
+| `createAgent session_id "..." does not match session id "..."` | sessionId 声明错误 | 查看是否有残留 session files，清理后重试 |
+| WeChat 消息类型异常 | SDK 版本过低 | 升级 `@wechatbot/wechatbot ≥ 2.2.0`，新版支持完整媒体 + 引用 |
+| 预设提示词里的 `{{model}}`/`{{provider}}` 无值 | 未安装 model selection | `installModelSelection(agentCtx, { current: currentSelection })` |
+| `{{cwd}}` 无值 | 未传递 `cwd` 或未关联 workspace | `meta.cwd = workspace.path`，并 `workspace.attachSession(sessionId)` |
+
+## 设计与局限
+
+- **preset 决定 agent 完整能力**：persona（香草🌿）、工具、提示词、模型路由。`?agent.preset` 可换 id；留空取 `~/.dsh/.agent-presets/` 默认（多预设时按名称排序取首个，或 settings.default 指定）。
+- **接管已有对话**：`/chat bind` 允许微信号直接接管任意持久化会话（`agents.resume()`），与 web 端支持同一份上下文，解决「WeChat 消息不在 web 端显示」的缝合问题。
+- **一次性整轮回发**：iLink 协议无编辑/追加端点，为免多段刷屏，回复在一轮完成后一次性发出。如果未来有 native 流式需求，需推动 iLink 协议拓展（当前不可用）。
+- **一对一聊天**：当前设计为 bot 对私聊；群聊需要消息 routing 策略，暂不支持。

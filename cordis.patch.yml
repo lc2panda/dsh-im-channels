@@ -1,0 +1,5 @@
+# dsh-im-plugin 组合包 patch 层。
+# 按包名（而非相对源码路径）引用插件模块，使 Node 模块解析能命中已安装代码。
+- insert:
+    - id: dsh-im-plugin
+      name: dsh-im-plugin
