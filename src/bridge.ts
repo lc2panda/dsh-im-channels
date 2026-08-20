@@ -381,14 +381,23 @@ export function createBridge(ctx: Context, config: Config): Bridge {
     const dir = activeDirOf(channel.name, userId)
     const ws = await ensureWorkspaceByDir(dir, config.workspace?.title ?? 'mobile')
     
-    // 🔧 修复问题2：直接使用 workspace.sessionIds（官方API更可靠）
-    // 之前用 cwd 过滤导致严格相等匹配失败，只显示3个而非7个
+    // 🔍 诊断日志：查看 workspace.sessionIds 实际包含什么
+    console.log(`[DEBUG] workspace.path: ${ws.path}`)
+    console.log(`[DEBUG] workspace.sessionIds.length: ${ws.sessionIds.length}`)
+    console.log(`[DEBUG] workspace.sessionIds:`, ws.sessionIds.map(String))
+    
+    // 🔍 修复问题2：直接使用 workspace.sessionIds（官方API更可靠）
     const archived = new Set(
       ((ctx.workspaceRegistry as { archivedSessionIds?: readonly SessionId[] }).archivedSessionIds ?? []).map(String),
     )
+    console.log(`[DEBUG] archived.size: ${archived.size}`)
+    console.log(`[DEBUG] archived:`, Array.from(archived))
+    
     const liveSessionIds = ws.sessionIds
       .map(String)
       .filter(sid => !archived.has(sid))
+    console.log(`[DEBUG] liveSessionIds.length: ${liveSessionIds.length}`)
+    console.log(`[DEBUG] liveSessionIds:`, liveSessionIds)
     
     const bound = activeBinding.get(ukeyOf(channel.name, userId))
     const rows: ChatRow[] = []
@@ -399,8 +408,12 @@ export function createBridge(ctx: Context, config: Config): Bridge {
       const session = ctx.sessions.get(sessionId)
       
       // 跳过未加载到内存的会话
-      if (!session) continue
+      if (!session) {
+        console.log(`[DEBUG] skipped (not loaded): ${sid}`)
+        continue
+      }
       
+      console.log(`[DEBUG] added: ${sid}, title: ${titleOf(session, sid)}`)
       rows.push({
         index: index++,
         id: sid,
@@ -411,6 +424,7 @@ export function createBridge(ctx: Context, config: Config): Bridge {
       })
     }
     
+    console.log(`[DEBUG] final rows.length: ${rows.length}`)
     return rows
   }
 
