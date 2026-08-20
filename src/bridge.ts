@@ -376,28 +376,18 @@ export function createBridge(ctx: Context, config: Config): Bridge {
     return previewOf(session, sidStr)
   }
 
-  /** 当前 workspace 下的可接管会话列表（已剔除归档，只显示已加载到内存的会话） */
+  /** 当前 workspace 下的可接管会话列表（已剔除归档，显示全部会话包括未加载的） */
   async function listChats(channel: ImChannel, userId: string): Promise<ChatRow[]> {
     const dir = activeDirOf(channel.name, userId)
     const ws = await ensureWorkspaceByDir(dir, config.workspace?.title ?? 'mobile')
     
-    // 🔍 诊断日志：查看 workspace.sessionIds 实际包含什么
-    console.log(`[DEBUG] workspace.path: ${ws.path}`)
-    console.log(`[DEBUG] workspace.sessionIds.length: ${ws.sessionIds.length}`)
-    console.log(`[DEBUG] workspace.sessionIds:`, ws.sessionIds.map(String))
-    
-    // 🔍 修复问题2：直接使用 workspace.sessionIds（官方API更可靠）
+    // 🔧 修复问题2：直接使用 workspace.sessionIds（官方API）
     const archived = new Set(
       ((ctx.workspaceRegistry as { archivedSessionIds?: readonly SessionId[] }).archivedSessionIds ?? []).map(String),
     )
-    console.log(`[DEBUG] archived.size: ${archived.size}`)
-    console.log(`[DEBUG] archived:`, Array.from(archived))
-    
     const liveSessionIds = ws.sessionIds
       .map(String)
       .filter(sid => !archived.has(sid))
-    console.log(`[DEBUG] liveSessionIds.length: ${liveSessionIds.length}`)
-    console.log(`[DEBUG] liveSessionIds:`, liveSessionIds)
     
     const bound = activeBinding.get(ukeyOf(channel.name, userId))
     const rows: ChatRow[] = []
@@ -405,15 +395,27 @@ export function createBridge(ctx: Context, config: Config): Bridge {
     
     for (const sid of liveSessionIds) {
       const sessionId = sid as SessionId
-      const session = ctx.sessions.get(sessionId)
+      let session = ctx.sessions.get(sessionId)
       
-      // 跳过未加载到内存的会话
+      // 🔧 修复：如果会话未加载到内存，尝试 resume
+      // 根因：workspace.sessionIds 包含 7 个，但只有 3 个加载到内存
       if (!session) {
-        console.log(`[DEBUG] skipped (not loaded): ${sid}`)
-        continue
+        try {
+          const handle = await ctx.agents.resume({ 
+            resumeSessionId: sessionId,
+            agentOptions: buildAgentOptions(),
+            setup: makeSetup(config.agent?.preset),
+          })
+          session = ctx.sessions.get(sessionId)
+        } catch (err) {
+          // resume 失败，跳过此会话
+          continue
+        }
       }
       
-      console.log(`[DEBUG] added: ${sid}, title: ${titleOf(session, sid)}`)
+      // 如果 resume 后仍然没有，跳过
+      if (!session) continue
+      
       rows.push({
         index: index++,
         id: sid,
@@ -424,7 +426,6 @@ export function createBridge(ctx: Context, config: Config): Bridge {
       })
     }
     
-    console.log(`[DEBUG] final rows.length: ${rows.length}`)
     return rows
   }
 
