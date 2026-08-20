@@ -83,23 +83,18 @@ export function createBridge(ctx: Context, config: Config): Bridge {
   }
 
   function ensureWorkspaceByDir(dir: string, title: string): Promise<import('@deepseek-ai/dsh-workspace').Workspace> {
-    let p = workspaceCache.get(dir)
+    // 先规范化路径，再查缓存（避免同一目录多个实例）
+    // 🔧 修复：必须在外层同步规范化，不能在 async 函数内部
+    const normalizedDir = dir.startsWith('~') ? join(homedir(), dir.slice(1)) : dir
+    
+    let p = workspaceCache.get(normalizedDir)
     if (!p) {
       p = (async () => {
-        await mkdir(dir, { recursive: true })
-        // 🔧 修复：规范化缓存键，确保同一目录只有一个 workspace 实例
-        // 原因：DSH 的 workspace.path 使用 fs.realpath 规范化，但 IM 插件使用原始 dir
-        // 后果：同一目录产生多个实例，path 不一致，cwd 过滤混乱
-        // 参考：RECON_REPORT_BETA.md（Beta 发现的根本原因）
-        const canonicalDir = await realpath(dir)
-        const cached = workspaceCache.get(canonicalDir)
-        if (cached) return cached  // 规范化后发现已存在，直接返回
-        
-        const workspace = await ctx.workspaceRegistry.create(canonicalDir, title)
-        workspaceCache.set(canonicalDir, Promise.resolve(workspace))
-        return workspace
+        await mkdir(normalizedDir, { recursive: true })
+        // 使用规范化后的路径创建 workspace
+        return ctx.workspaceRegistry.create(normalizedDir, title)
       })()
-      workspaceCache.set(dir, p)  // 也缓存原始路径，避免重复 realpath
+      workspaceCache.set(normalizedDir, p)
     }
     return p
   }
