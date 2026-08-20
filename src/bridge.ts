@@ -379,29 +379,16 @@ export function createBridge(ctx: Context, config: Config): Bridge {
   /** 当前 workspace 下的可接管会话列表（已剔除归档，只显示已加载到内存的会话） */
   async function listChats(channel: ImChannel, userId: string): Promise<ChatRow[]> {
     const dir = activeDirOf(channel.name, userId)
-    console.log(`[im/listChats] userId: ${userId}, activeDir: ${dir}`)
     const ws = await ensureWorkspaceByDir(dir, config.workspace?.title ?? 'mobile')
-    console.log(`[im/listChats] workspace: ${ws.title} (${ws.path}), sessionIds count: ${ws.sessionIds.length}`)
     
-    // 由于 DSH workspace.sessionIds 可能关联错乱，改为根据 session.header.cwd 手动过滤
-    const allSessions = ctx.sessions.list()
-    console.log(`[im/listChats] total sessions in memory: ${allSessions.length}`)
-    
-    // 过滤出 cwd 匹配当前 workspace 的会话
-    const matchingSessions = allSessions.filter(s => {
-      const sessionCwd = (s.header as { cwd?: string }).cwd
-      return sessionCwd === ws.path
-    })
-    console.log(`[im/listChats] sessions matching cwd: ${matchingSessions.length}`)
-    
-    // 剔除已归档
+    // 🔧 修复问题2：直接使用 workspace.sessionIds（官方API更可靠）
+    // 之前用 cwd 过滤导致严格相等匹配失败，只显示3个而非7个
     const archived = new Set(
       ((ctx.workspaceRegistry as { archivedSessionIds?: readonly SessionId[] }).archivedSessionIds ?? []).map(String),
     )
-    const liveSessionIds = matchingSessions
-      .map(s => String(s.id))
+    const liveSessionIds = ws.sessionIds
+      .map(String)
       .filter(sid => !archived.has(sid))
-    console.log(`[im/listChats] after removing archived: ${liveSessionIds.length}`)
     
     const bound = activeBinding.get(ukeyOf(channel.name, userId))
     const rows: ChatRow[] = []
@@ -411,24 +398,19 @@ export function createBridge(ctx: Context, config: Config): Bridge {
       const sessionId = sid as SessionId
       const session = ctx.sessions.get(sessionId)
       
-      if (!session) {
-        console.log(`[im/listChats] skipped (not loaded): ${sid}`)
-        continue
-      }
+      // 跳过未加载到内存的会话
+      if (!session) continue
       
-      const title = titleOf(session, sid)
-      console.log(`[im/listChats] added: ${sid} -> ${title}`)
       rows.push({
         index: index++,
         id: sid,
-        title,
+        title: titleOf(session, sid),
         events: session.events.length,
         live: Boolean(ctx.agents.get(sessionId)),
         bound: sid === bound,
       })
     }
     
-    console.log(`[im/listChats] final rows count: ${rows.length}`)
     return rows
   }
 
