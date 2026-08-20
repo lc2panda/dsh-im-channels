@@ -19,9 +19,11 @@ import type { ImChannel, ImMessage } from './types.js'
 function ukeyOf(channel: string, userId: string): string {
   return `${channel}:${userId}`
 }
-/** 确定性派生：通道 + 用户 + workspace 路径 + 新会话索引 → sessionId（多 workspace 隔离并发，nonce 区分“开新”） */
+/** 确定性派生：通道 + 用户 + workspace 名称 + 新会话索引 → sessionId（多 workspace 隔离并发，nonce 区分“开新”） */
 function sessionIdOf(channel: string, userId: string, workspacePath: string, nonce?: number): ReturnType<typeof SessionId> {
-  return SessionId(nonce ? `${channel}:${userId}:${workspacePath}@n${nonce}` : `${channel}:${userId}:${workspacePath}`)
+  // 🔧 修复问题1：只用 workspace 名称，不用完整路径（避免 sessionId 过长导致 Web 端不识别）
+  const wsName = workspacePath.split('/').pop() || 'default'
+  return SessionId(nonce ? `${channel}:${userId}:${wsName}@n${nonce}` : `${channel}:${userId}:${wsName}`)
 }
 
 /** 会话 → 回复路由目标 */
