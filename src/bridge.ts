@@ -1,7 +1,7 @@
 // Input: 通道无关消息（ImMessage）+ dsh session/event 事件流 + Config
 // Output: agent.followup() 入站 + 命令执行 + 多 workspace 路由 + 接管已有对话 + 聚合缓冲
 // Pos: 微信/钉钉/QQ … 各通道共用的桥接核心，通道无关
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, realpath, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
@@ -87,9 +87,19 @@ export function createBridge(ctx: Context, config: Config): Bridge {
     if (!p) {
       p = (async () => {
         await mkdir(dir, { recursive: true })
-        return ctx.workspaceRegistry.create(dir, title)
+        // 🔧 修复：规范化缓存键，确保同一目录只有一个 workspace 实例
+        // 原因：DSH 的 workspace.path 使用 fs.realpath 规范化，但 IM 插件使用原始 dir
+        // 后果：同一目录产生多个实例，path 不一致，cwd 过滤混乱
+        // 参考：RECON_REPORT_BETA.md（Beta 发现的根本原因）
+        const canonicalDir = await realpath(dir)
+        const cached = workspaceCache.get(canonicalDir)
+        if (cached) return cached  // 规范化后发现已存在，直接返回
+        
+        const workspace = await ctx.workspaceRegistry.create(canonicalDir, title)
+        workspaceCache.set(canonicalDir, Promise.resolve(workspace))
+        return workspace
       })()
-      workspaceCache.set(dir, p)
+      workspaceCache.set(dir, p)  // 也缓存原始路径，避免重复 realpath
     }
     return p
   }
