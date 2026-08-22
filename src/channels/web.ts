@@ -1,7 +1,7 @@
 // Input: Web 通道配置（WebChannelConfig）+ dsh Context
-// Output: 实现 ImChannel 的 Web 通道（WebSocket + HTTP 服务器 + 静态页/附件伺服 + 历史/会话 API + GUI 门禁代理）
+// Output: 实现 ImChannel 的 Web 通道（WebSocket + HTTP 服务器 + 静态页/附件伺服 + 历史/会话 API + GUI 门禁代理[keepAlive 连接池 + 响应头先行 flush]）
 // Pos: 第二个 IM 通道实现（与 WeChat 并列）；浏览器通过 ws://host:port/ws 接入；guiProxy 模式下作为 GUI 的带 Token 门禁网关
-import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http'
+import { createServer, request as httpRequest, Agent, type IncomingMessage, type ServerResponse } from 'node:http'
 import { createServer as createHttpsServer } from 'node:https'
 import { readFile, mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join, normalize } from 'node:path'
@@ -42,6 +42,12 @@ export interface WebChannelConfig {
 
 /** 本文件所在目录（ESM：无 __dirname，用 import.meta.url 推导；兼容 tsx 源码态与 dist 编译态） */
 const MODULE_DIR = dirname(fileURLToPath(import.meta.url))
+
+/**
+ * GUI 门禁代理复用连接池：keepAlive 短路每次 RPC 的 TCP 握手/TFO 冷启动，显著缩短弱网 TTFB。
+ * 顶层单例（跨通道实例复用无妨）；stop() 时统一 destroy()。
+ */
+const guiAgent = new Agent({ keepAlive: true, keepAliveMsecs: 30_000, maxSockets: 16 })
 
 /** web-client.html 解析：优先同目录（dist/channels），回退源码 src/channels（tsx 直跑场景） */
 async function resolveStaticAsset(name: string): Promise<Buffer> {
@@ -589,6 +595,7 @@ export function createWebChannel(config: WebChannelConfig, ctx: Context, bridgeA
     connections.clear()
     wss.close()
     httpServer?.close()
+    guiAgent.destroy()
     console.log('[im/web] 服务器已停止')
   }
 
@@ -714,7 +721,7 @@ export function createWebChannel(config: WebChannelConfig, ctx: Context, bridgeA
     const cacheable = req.method === 'GET' && isCacheableStatic(req.url || '')
 
     const up = httpRequest(
-      { host: target.hostname, port: target.port || 80, path: req.url, method: req.method, headers },
+      { host: target.hostname, port: target.port || 80, path: req.url, method: req.method, headers, agent: guiAgent },
       (pres) => {
         // 可缓存的 200 响应：收集后同时写缓存与客户端（大资源上限内）
         if (cacheable && pres.statusCode === 200) {
@@ -761,7 +768,10 @@ export function createWebChannel(config: WebChannelConfig, ctx: Context, bridgeA
           pres.on('error', () => res.destroy())
           return
         }
+        // 响应头先行 flush：头字节即刻下发，body 流式跟进——弱网下显著缩短 TTFB，
+        // 避免 GUI 前端 30s 硬超时在慢响应上自掐（HTML/静态缓存分支需改写 content-length，保持收集式）
         res.writeHead(pres.statusCode || 502, pres.headers)
+        res.flushHeaders()
         pres.pipe(res)
       },
     )
@@ -784,6 +794,7 @@ export function createWebChannel(config: WebChannelConfig, ctx: Context, bridgeA
       path: req.url,
       method: req.method,
       headers: { ...req.headers, host: target.host },
+      agent: guiAgent,
     })
     up.on('upgrade', (pres, psock, phead) => {
       let headText = `HTTP/1.1 ${pres.statusCode} ${pres.statusMessage}\r\n`
