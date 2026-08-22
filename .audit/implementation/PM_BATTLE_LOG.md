@@ -523,3 +523,7 @@ P1：入站附件无 Buffer 回填 / send() 丢 file 变体 / 附件 URL 无路�
 生产 GUI :3080（dsh 0.1.1-rc.2 原生移动形态）
 
 **长期运维建议**：launchd 托管 cloudflared 与网关两进程实现开机自启与崩溃拉起（命令已备，按需部署）。
+
+### 门户语义收紧（2026-08-22 17:58 +08:00）
+指挥官实测 /mobile 泄漏自建简陋页 → guiProxy 模式重构为纯 GUI 门面：health 外全路径门禁+反代；
+自有路由仅进程内嵌模式生效。五项公网验证全过。正式入口 = https://mharness.easy2ai.com/
