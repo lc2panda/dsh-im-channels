@@ -374,3 +374,33 @@ P1：入站附件无 Buffer 回填 / send() 丢 file 变体 / 附件 URL 无路�
 - 固定公网域名：cloudflared tunnel login（浏览器授权）+ 自有域名 → 命名 tunnel
 - Quick Tunnel 地址随机、会话结束后停止；长期运行建议 launchd 托管
 
+
+## 🔒 Token 门禁网关部署（2026-08-22 14:35 +08:00）
+
+**指挥官裁决三点**：① 公网 GUI 空壳问题 ② 固定域名后续配置 ③ 公网入口必须 Token 保护
+
+**空壳根因诊断**：
+- 直连隧道时 shell HTML 200 但主 bundle (399KB) 返回 Cloudflare 530/1016
+  （QUIC 隧道在手机热点网络下断连，大资源传输失败）→ SPA 无 JS 即空壳
+
+**工程修正（web.ts 新增 guiProxy 门禁代理模式）**：
+1. 非通道自有路径 → token 校验（Bearer/query/**Cookie dsh_gate**）
+2. 无 token 页面导航 → 内置门禁输入页（输入即写 Cookie，7 天有效）
+3. 通过 → Node 原生流式反向代理到本地 GUI（HTTP 全方法 pipe + WS upgrade 双向管道）
+4. 通道自有 API（upload/attachments/history/chats）保持原有认证体系不变
+
+**部署形态**（独立网关进程，零状态分叉、零自环）：
+```
+公网 → cloudflared(http2 协议,抗热点 UDP 断连) → 门禁网关 :3082 → 生产 GUI :3080
+                                                ↘ 生产 Web Channel API 层 :3081（独立保留）
+```
+
+**验证矩阵（全过）**：
+- 本地五层：无token门禁页/带cookie GUI壳/bundle 398977b 完整/无token API 401/错cookie不可绕过
+- 公网六项：门禁页/GUI壳/bundle 200/CSS 200/API 401/连续3次稳定 200
+- WS 双分支：GUI 代理分支回传上游响应 ✅；IM 通道 auth+ready 经公网回归 ✅
+
+**运行入口**：
+- 公网：https://portal-franklin-sub-when.trycloudflare.com（Token: 见 DEPLOY_CREDENTIALS.txt）
+- 网关启动命令：GATE_PORT=3082 GATE_TOKEN=<token> node .audit/implementation/deploy-gateway.mjs
+

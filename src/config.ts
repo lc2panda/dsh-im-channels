@@ -56,6 +56,7 @@ const WEB_DEFAULTS: Required<WebChannelConfig> = {
   trustProxy: false,
   corsOrigin: '*',
   attachmentsDir: '.im-attachments',
+  guiProxy: '',
 }
 const webSchema = Schema.object({
   port: Schema.number().default(WEB_DEFAULTS.port),
@@ -68,6 +69,7 @@ const webSchema = Schema.object({
   trustProxy: Schema.boolean().default(WEB_DEFAULTS.trustProxy),
   corsOrigin: Schema.string().default(WEB_DEFAULTS.corsOrigin),
   attachmentsDir: Schema.string().default(WEB_DEFAULTS.attachmentsDir),
+  guiProxy: Schema.string().default(WEB_DEFAULTS.guiProxy),
 }).default({ ...WEB_DEFAULTS })
 
 // 嵌套对象必须给 `.default()` 传完整默认对象（schemastery `default(value: T)` 要求完整 output 类型），

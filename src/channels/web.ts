@@ -1,7 +1,7 @@
 // Input: Web 通道配置（WebChannelConfig）+ dsh Context
-// Output: 实现 ImChannel 的 Web 通道（WebSocket + HTTP 服务器 + 静态页/附件伺服 + 历史/会话 API）
-// Pos: 第二个 IM 通道实现（与 WeChat 并列）；浏览器通过 ws://host:port/ws 接入
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+// Output: 实现 ImChannel 的 Web 通道（WebSocket + HTTP 服务器 + 静态页/附件伺服 + 历史/会话 API + GUI 门禁代理）
+// Pos: 第二个 IM 通道实现（与 WeChat 并列）；浏览器通过 ws://host:port/ws 接入；guiProxy 模式下作为 GUI 的带 Token 门禁网关
+import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http'
 import { createServer as createHttpsServer } from 'node:https'
 import { readFile, mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join, normalize } from 'node:path'
@@ -32,6 +32,12 @@ export interface WebChannelConfig {
   corsOrigin?: string
   /** 附件保存目录（相对进程 cwd），默认 .im-attachments */
   attachmentsDir?: string
+  /**
+   * GUI 门户模式：配置目标（如 http://127.0.0.1:3080）后，其余 HTTP/WS 请求经
+   * token 门禁校验反向代理到该 GUI；无 token 的页面导航返回门禁输入页。留空关闭。
+   * 注意：不要在 dsh web 进程内指向自身端口（自环），供独立网关进程使用。
+   */
+  guiProxy?: string
 }
 
 /** 本文件所在目录（ESM：无 __dirname，用 import.meta.url 推导；兼容 tsx 源码态与 dist 编译态） */
@@ -68,6 +74,8 @@ export function createWebChannel(config: WebChannelConfig, ctx: Context, bridgeA
   const corsOrigin = config.corsOrigin ?? '*'
   const maxUploadSize = config.maxUploadSize ?? 50 * 1024 * 1024
   const attachmentsDir = config.attachmentsDir || '.im-attachments'
+  /** GUI 门禁代理目标（如 http://127.0.0.1:3080）；空 = 关闭门户模式 */
+  const guiProxy = config.guiProxy?.trim().replace(/\/+$/, '') || ''
 
   /** 连接池：userId → WebSocket（重复接入顶替旧连接） */
   const connections = new Map<string, WebSocket>()
@@ -219,8 +227,8 @@ export function createWebChannel(config: WebChannelConfig, ctx: Context, bridgeA
     if (req.method === 'OPTIONS') { res.writeHead(200); res.end(); return }
 
     try {
-      // 静态页（无需认证）
-      if (req.method === 'GET' && (url.pathname === '/mobile' || url.pathname === '/')) {
+      // 静态页（无需认证）。guiProxy 门户模式下 `/` 让位给 GUI 代理，IM 页固定走 /mobile
+      if (req.method === 'GET' && url.pathname === '/mobile') {
         const html = await resolveStaticAsset('web-client.html')
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
         res.end(html)
@@ -262,7 +270,32 @@ export function createWebChannel(config: WebChannelConfig, ctx: Context, bridgeA
         res.end(JSON.stringify({ status: 'ok', connections: connections.size }))
         return
       }
-      // 以下全部需要认证
+
+      const isOwnApi =
+        (req.method === 'POST' && url.pathname === '/api/upload') ||
+        (req.method === 'GET' && url.pathname.startsWith('/attachments/')) ||
+        (req.method === 'GET' && url.pathname.startsWith('/api/history/')) ||
+        (req.method === 'GET' && url.pathname === '/api/chats')
+
+      // GUI 门户模式：非通道自有路径一律经门禁反代到本地 GUI（裁决：公网入口必须 Token 保护）
+      if (guiProxy && !isOwnApi) {
+        if (!httpAuthed(req, url)) {
+          // 页面导航 → 门禁输入页；数据类请求 → 401 JSON
+          const accept = req.headers.accept || ''
+          if (req.method === 'GET' && accept.includes('text/html')) {
+            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
+            res.end(gatePageHtml())
+            return
+          }
+          res.writeHead(401, { 'Content-Type': 'application/json' })
+          res.end(JSON.stringify({ error: 'Unauthorized' }))
+          return
+        }
+        proxyToGui(req, res)
+        return
+      }
+
+      // 以下为通道自有 API，需要认证
       if (!httpAuthed(req, url)) {
         res.writeHead(401, { 'Content-Type': 'application/json' })
         res.end(JSON.stringify({ error: 'Unauthorized' }))
@@ -297,12 +330,13 @@ export function createWebChannel(config: WebChannelConfig, ctx: Context, bridgeA
     }
   }
 
-  /** HTTP 认证：Authorization: Bearer <token> 或 ?token= */
+  /** HTTP 认证：Authorization: Bearer <token> / ?token= / Cookie dsh_gate=<token>（门禁页写入） */
   function httpAuthed(req: IncomingMessage, url: URL): boolean {
     const header = req.headers.authorization
     const bearer = header?.startsWith('Bearer ') ? header.slice(7) : undefined
     const query = url.searchParams.get('token') ?? undefined
-    const presented = bearer ?? query
+    const cookie = /(?:^|;\s*)dsh_gate=([^\s;]+)/.exec(req.headers.cookie || '')?.[1]
+    const presented = bearer ?? query ?? cookie
     return Boolean(presented) && presented === token
   }
 
@@ -479,10 +513,19 @@ export function createWebChannel(config: WebChannelConfig, ctx: Context, bridgeA
       console.log('[im/web] HTTP 模式启动')
     }
 
-    // WS upgrade：URL token 可选；首帧必须 auth（userId+token），5 秒超时踢除
+    // WS upgrade：/ws = IM 通道（首帧 auth）；其余路径在 guiProxy 模式下经门禁代理到 GUI
     httpServer.on('upgrade', (req, socket, head) => {
       const url = new URL(req.url || '/', `http://${req.headers.host}`)
-      if (url.pathname !== '/ws') { socket.destroy(); return }
+      if (url.pathname !== '/ws') {
+        // GUI 门户：token 门禁通过则透传升级（GUI 实时通信），否则拒绝
+        if (guiProxy && httpAuthed(req, url)) {
+          proxyWsUpgrade(req, socket, head)
+          return
+        }
+        console.warn(`[im/web] WS 升级被拒（${url.pathname}，来自 ${realIpOf(req)}）`)
+        socket.destroy()
+        return
+      }
       const urlToken = url.searchParams.get('token')
       if (urlToken && urlToken !== token) {
         console.warn(`[im/web] upgrade token 校验失败（来自 ${realIpOf(req)}）`)
@@ -624,6 +667,76 @@ export function createWebChannel(config: WebChannelConfig, ctx: Context, bridgeA
     }
     return req.socket.remoteAddress || 'unknown'
   }
+
+  /**
+   * HTTP 反向代理到 GUI：流式管道转发（请求体/响应体均不落盘），保留原始路径与响应头。
+   * Host 改写为目标；X-Forwarded-For/Proto 按 trustProxy 追加。
+   */
+  function proxyToGui(req: IncomingMessage, res: ServerResponse): void {
+    const target = new URL(guiProxy)
+    const headers: Record<string, string | string[]> = { ...req.headers, host: target.host }
+    if (config.trustProxy) {
+      const ip = realIpOf(req)
+      headers['x-forwarded-for'] = req.headers['x-forwarded-for']
+        ? `${req.headers['x-forwarded-for']}, ${ip}`
+        : ip
+      headers['x-forwarded-proto'] = 'https'
+    }
+    const up = httpRequest(
+      { host: target.hostname, port: target.port || 80, path: req.url, method: req.method, headers },
+      (pres) => {
+        res.writeHead(pres.statusCode || 502, pres.headers)
+        pres.pipe(res)
+      },
+    )
+    up.on('error', (err) => {
+      console.error('[im/web] GUI 代理失败:', err.message)
+      if (!res.headersSent) {
+        res.writeHead(502, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({ error: 'GUI upstream unavailable' }))
+      } else res.destroy()
+    })
+    req.pipe(up)
+  }
+
+  /** WS 反向代理到 GUI：101 握手头回写 + 双向管道（GUI 实时通信原样透传） */
+  function proxyWsUpgrade(req: IncomingMessage, socket: import('node:stream').Duplex, head: Buffer): void {
+    const target = new URL(guiProxy)
+    const up = httpRequest({
+      host: target.hostname,
+      port: target.port || 80,
+      path: req.url,
+      method: req.method,
+      headers: { ...req.headers, host: target.host },
+    })
+    up.on('upgrade', (pres, psock, phead) => {
+      let headText = `HTTP/1.1 ${pres.statusCode} ${pres.statusMessage}\r\n`
+      for (const [k, v] of Object.entries(pres.headers)) headText += `${k}: ${v}\r\n`
+      socket.write(headText + '\r\n')
+      if (head.length) psock.write(head)
+      if (phead.length) socket.write(phead)
+      psock.pipe(socket)
+      socket.pipe(psock)
+      const closeBoth = () => { socket.destroy(); psock.destroy() }
+      socket.on('error', closeBoth)
+      psock.on('error', closeBoth)
+      socket.on('close', closeBoth)
+      psock.on('close', closeBoth)
+    })
+    up.on('response', (pres) => {
+      // 目标拒绝升级：原样回传非 101 响应
+      let headText = `HTTP/1.1 ${pres.statusCode} ${pres.statusMessage}\r\n`
+      for (const [k, v] of Object.entries(pres.headers)) headText += `${k}: ${v}\r\n`
+      socket.write(headText + '\r\n')
+      socket.destroy()
+      pres.destroy()
+    })
+    up.on('error', (err) => {
+      console.error('[im/web] GUI WS 代理失败:', err.message)
+      socket.destroy()
+    })
+    up.end()
+  }
 }
 
 // ---------- 纯函数工具 ----------
@@ -634,6 +747,39 @@ function generateToken(): string {
   let out = ''
   for (let i = 0; i < 24; i++) out += alphabet[Math.floor(Math.random() * alphabet.length)]
   return out
+}
+
+/** 门禁输入页：输入 Token → 写 Cookie → 回到目标页（无任何外部依赖） */
+function gatePageHtml(): string {
+  return `<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>DSH 访问验证</title>
+<style>
+body{display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;
+font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#0a0a0a;color:#fff}
+.card{background:#161618;border:1px solid #2c2c2e;border-radius:16px;padding:32px 28px;
+width:min(88vw,360px);text-align:center}
+h1{font-size:18px;margin:0 0 6px}.sub{font-size:13px;color:#98989d;margin:0 0 22px}
+input{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:10px;font-size:16px;
+border:1px solid #3a3a3c;background:#0a0a0a;color:#fff;text-align:center}
+input:focus{outline:none;border-color:#007aff}
+button{width:100%;margin-top:14px;padding:12px;border:none;border-radius:10px;font-size:15px;
+font-weight:600;background:#007aff;color:#fff;cursor:pointer}
+.err{color:#ff453a;font-size:13px;min-height:18px;margin-top:10px}
+</style></head><body><div class="card">
+<h1>🔒 DSH 访问验证</h1><p class="sub">请输入访问令牌以继续</p>
+<input id="t" type="password" placeholder="访问令牌" autocomplete="off">
+<button onclick="go()">解锁进入</button><div class="err" id="e"></div></div>
+<script>
+function go(){
+  var v=document.getElementById('t').value.trim()
+  if(!v){document.getElementById('e').textContent='请输入令牌';return}
+  document.cookie='dsh_gate='+encodeURIComponent(v)+';path=/;max-age=604800;SameSite=Lax'
+  location.reload()
+}
+document.getElementById('t').addEventListener('keydown',function(e){if(e.key==='Enter')go()})
+</script></body></html>`
 }
 
 function extractBoundary(contentType: string): string | null {
