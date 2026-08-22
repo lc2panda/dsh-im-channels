@@ -460,3 +460,27 @@ P1：入站附件无 Buffer 回填 / send() 丢 file 变体 / 附件 URL 无路�
 - **A/B 决定性对照**：直连上游带外域 Origin 的 upgrade = 上游**静默销毁连接**（非 403）——Alpha 观察的"流必断"机制实锤；经修复网关（Origin 改写）→ 101 全链路放行
 - 溯源备注：日志中历史拒绝行均系故意探测所致并逐条归因；工作区与 HEAD 2074c1e 逐字节一致
 - Delta 正式释放。批次2实施队全员交割完毕，等待指挥官手机实测闭环
+
+## 🚀 dsh 升级 0.1.0-rc.8 → 0.1.1-rc.2（2026-08-22 17:45 +08:00）
+
+**指挥官指令**：先升级到最新版，然后通知重启
+
+**升级前侦察**：
+- npm registry: 主包 latest = 0.1.1-rc.2；前端包 0.1.1-rc.2 发布于 2026-08-21 20:42 +08:00（demo 图前一天）
+- 新版前端 index-ClqxG24t.js (399361b)；client-ui-layout 断点机制不变(1024)
+- 推断：demo(1234.png) 形态极可能为 0.1.1 系列官方移动端成果
+
+**执行**：
+1. ✅ npm install -g @deepseek-ai/dsh@0.1.1-rc.2（454 packages changed, 2m）
+   - CLI 核验: dsh --version → 0.1.1-rc.2
+2. ✅ profile 版本对齐核验：~/.dsh/profiles/web 内 dsh-base/dsh-web-app 均已 0.1.1-rc.2（bundle 与 GUI 前端随新版）
+3. ✅ 独立组件不受影响：门禁网关 :3082(nohup) 与 cloudflared http2 隧道保持运行，dsh 重启后自动恢复代理链路
+
+**回滚路径**：npm install -g @deepseek-ai/dsh@0.1.0-rc.8
+
+**风险预告（诚实登记）**：
+- dsh-im-plugin peerDeps 为 "*"，0.1.1 跨版本 API 兼容性未经实测——重启后若插件启动报错，
+  日志会显示具体缺失服务/签名变化，PM 将立即组织适配修复
+- 重启将终止当前 PM 会话（PM 运行于生产 dsh 内）；新会话可无缝接续（全部状态已落盘）
+
+**待办移交**：指挥官重启后验证清单——① GUI 是否呈现 demo 移动形态 ② im-plugin 加载日志 ③ 公网链路回归（网关+隧道在跑）
