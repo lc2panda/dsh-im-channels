@@ -85,6 +85,12 @@ function registerCommands(ctx: Context, bridge: Bridge & BridgeCommands): void {
     return target as SessionTarget | undefined
   }
 
+  /** 操作型命令在无 IM 绑定（GUI 原生会话）时的友好提示：保留 kind:'error' 供 GUI 展示，文案去掉系统腔 */
+  const imOnlyHint = {
+    kind: 'error' as const,
+    text: 'ℹ️ 此操作需经 IM 通道（微信/移动端 IM）使用；GUI 内请使用官方侧边栏切换工作空间与会话',
+  }
+
   // /workspace
   ctx.commands.register({
     name: 'workspace',
@@ -92,22 +98,30 @@ function registerCommands(ctx: Context, bridge: Bridge & BridgeCommands): void {
     input: { hint: '[use <ref> | add <path> [title]]' },
     handler: async ({ agent, rawInput }) => {
       const target = needTarget(agent)
-      if (!target) return { kind: 'error' as const, text: '⚠️ 当前会话未关联 IM 通道' }
       const [cmd, ...rest] = rawInput.trim().split(/\s+/).filter(Boolean)
       try {
         if (cmd === 'use' && rest[0]) {
+          if (!target) return imOnlyHint
           const w = await bridge.useWorkspace(target.channel, target.userId, rest[0])
           if (!w) return { kind: 'error' as const, text: `⚠️ 找不到工作空间「${rest[0]}」。/workspace 查看列表` }
           return { kind: 'success' as const, text: `✅ 已切换工作空间：${w.title}\n路径：${w.path}\n（下一条消息进入该空间的新会话）` }
         }
         if (cmd === 'add' && rest[0]) {
+          if (!target) return imOnlyHint
           const w = await bridge.addWorkspace(rest[0], rest[1])
           return { kind: 'success' as const, text: `✅ 已注册工作空间：${w.title}\n${w.path}\n/workspace use <标题或序号> 切换` }
         }
-        const list = await bridge.listWorkspaces(target.channel, target.userId)
-        if (!list.length) return { kind: 'success' as const, text: '暂无工作空间。send /workspace add <路径> 注册。' }
-        const lines = list.map((w) => `${w.active ? '👉' : '  '} ${w.index}. ${w.title}（${w.sessions} 会话）\n    ${w.path}`)
-        return { kind: 'success' as const, text: `📂 工作空间：\n${lines.join('\n')}\n\n切换：/workspace use <序号|标题>` }
+        if (target) {
+          const list = await bridge.listWorkspaces(target.channel, target.userId)
+          if (!list.length) return { kind: 'success' as const, text: '暂无工作空间。send /workspace add <路径> 注册。' }
+          const lines = list.map((w) => `${w.active ? '👉' : '  '} ${w.index}. ${w.title}（${w.sessions} 会话）\n    ${w.path}`)
+          return { kind: 'success' as const, text: `📂 工作空间：\n${lines.join('\n')}\n\n切换：/workspace use <序号|标题>` }
+        }
+        // 只读降级（GUI 原生会话，无 IM 绑定）：列出全部工作空间，无「当前激活」标记
+        const all = ctx.workspaceRegistry.list()
+        if (!all.length) return { kind: 'success' as const, text: '暂无工作空间。经 IM 通道发送 /workspace add <路径> 可注册；GUI 内请使用官方侧边栏添加。' }
+        const lines = all.map((w, i) => `  ${i + 1}. ${w.title}（${bridge.liveSessionIdsOf(w).length} 会话）\n    ${w.path}`)
+        return { kind: 'success' as const, text: `📂 工作空间：\n${lines.join('\n')}\n\n（切换工作空间请使用 GUI 侧边栏，或经 IM 通道使用 /workspace use）` }
       } catch (err) {
         return { kind: 'error' as const, text: `⚠️ 失败：${(err as Error).message}` }
       }
@@ -121,29 +135,34 @@ function registerCommands(ctx: Context, bridge: Bridge & BridgeCommands): void {
     input: { hint: '[bind <n|prefix> | new]' },
     handler: async ({ agent, rawInput }) => {
       const target = needTarget(agent)
-      if (!target) return { kind: 'error' as const, text: '⚠️ 当前会话未关联 IM 通道' }
       const [cmd, ...rest] = rawInput.trim().split(/\s+/).filter(Boolean)
       try {
         if (cmd === 'bind' && rest[0]) {
+          if (!target) return imOnlyHint
           const r = await bridge.bindChat(target.channel, target.userId, rest[0])
           return { kind: 'success' as const, text: `✅ 已接管会话：${r.title}\n（下一条消息进入此会话，/chat new 解除）` }
         }
         if (cmd === 'new') {
+          if (!target) return imOnlyHint
           await bridge.newChat(target.channel, target.userId)
           return { kind: 'success' as const, text: '✅ 已开启全新对话（接管已解除），下一条消息进入全新会话' }
         }
-        const rows = await bridge.listChats(target.channel, target.userId)
-        if (!rows.length) return { kind: 'success' as const, text: '当前工作空间暂无会话，先发一条消息创建' }
-        const lines = rows.map((r) => {
-          // 移除 ID 显示，只保留标题和状态
-          const meta = [
-            `${r.events} 事件`,
-            r.live ? '✅live' : '',
-            r.bound ? '已接管' : ''
-          ].filter(Boolean).join(' · ')
-          return `${r.bound ? '👉' : '  '} ${r.index}. ${r.title}${meta ? `\n    ${meta}` : ''}`
-        })
-        return { kind: 'success' as const, text: `💬 可接管会话（已剔除归档）：\n${lines.join('\n')}\n\n接管：/chat bind <序号> ｜ 新对话：/chat new` }
+        if (target) {
+          const rows = await bridge.listChats(target.channel, target.userId)
+          if (!rows.length) return { kind: 'success' as const, text: '当前工作空间暂无会话，先发一条消息创建' }
+          const lines = rows.map((r) => {
+            // 移除 ID 显示，只保留标题和状态
+            const meta = [
+              `${r.events} 事件`,
+              r.live ? '✅live' : '',
+              r.bound ? '已接管' : ''
+            ].filter(Boolean).join(' · ')
+            return `${r.bound ? '👉' : '  '} ${r.index}. ${r.title}${meta ? `\n    ${meta}` : ''}`
+          })
+          return { kind: 'success' as const, text: `💬 可接管会话（已剔除归档）：\n${lines.join('\n')}\n\n接管：/chat bind <序号> ｜ 新对话：/chat new` }
+        }
+        // 列表依赖每用户激活空间与接管态（IM 专属视图），GUI 原生会话给友好提示而非系统腔报错
+        return imOnlyHint
       } catch (err) {
         return { kind: 'error' as const, text: `⚠️ 失败：${(err as Error).message}` }
       }
@@ -156,7 +175,19 @@ function registerCommands(ctx: Context, bridge: Bridge & BridgeCommands): void {
     description: '查看当前状态（激活工作空间、绑定会话、预设、模型）',
     handler: async ({ agent }) => {
       const target = needTarget(agent)
-      if (!target) return { kind: 'error' as const, text: '⚠️ 当前会话未关联 IM 通道' }
+      if (!target) {
+        // 只读降级（GUI 原生会话，无 IM 绑定）：输出会话自身状态，接管绑定显示「—（非 IM 会话）」
+        const session = (agent as import('@deepseek-ai/dsh-agent').Agent).session
+        const cwd = session.header.cwd ?? '未知'
+        const norm = (p: string) => p.replace(/\/+$/, '')
+        const ws = ctx.workspaceRegistry.list().find((w) => norm(w.path) === norm(cwd))
+        const guiPreset = ctx.agentPresets.composedPreset((agent as import('@deepseek-ai/dsh-agent').Agent).ctx)
+        const guiModel = (agent as import('@deepseek-ai/dsh-agent').Agent & { options?: { model?: string } }).options?.model
+        return {
+          kind: 'success' as const,
+          text: `📊 当前状态\n· 工作空间：${ws?.title ?? cwd}（${cwd}）\n· 会话：${session.id}\n· 接管绑定：—（非 IM 会话）\n· 预设：${guiPreset ?? '无（裸 agent）'}\n· 模型：${guiModel ?? '默认'}\n\n帮助：/help 或 /帮助`,
+        }
+      }
       const active = await bridge.activeWorkspaceOf(target.channel, target.userId)
       const bind = bridge.currentBindOf(target.channel, target.userId)
       const preset = ctx.agentPresets.composedPreset((agent as import('@deepseek-ai/dsh-agent').Agent).ctx)
@@ -168,6 +199,13 @@ function registerCommands(ctx: Context, bridge: Bridge & BridgeCommands): void {
         text: `📊 当前状态\n· 工作空间：${active.title}（${active.path}）\n· 会话：${(agent as import('@deepseek-ai/dsh-agent').Agent).session.id}\n· 接管绑定：${bind ?? '（无，独立 IM 会话）'}\n· 预设：${preset ?? '无（裸 agent）'}\n· 模型：${agentModel ?? '默认'}\n\n帮助：/help 或 /帮助`,
       }
     },
+  })
+
+  // /help —— 内置手册直接返回（只读、零依赖：GUI 与 IM 共用；IM 路径由 bridge.ingest 先行拦截，行为不变）
+  ctx.commands.register({
+    name: 'help',
+    description: '查看 dsh-im-plugin 使用手册（/帮助 同义）',
+    handler: async () => ({ kind: 'success' as const, text: MANUAL }),
   })
 }
 

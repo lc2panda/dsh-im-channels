@@ -1,5 +1,5 @@
 // Input: Web 通道配置（WebChannelConfig）+ dsh Context
-// Output: 实现 ImChannel 的 Web 通道（WebSocket + HTTP 服务器 + 静态页/附件伺服 + 历史/会话 API + GUI 门禁代理[keepAlive 连接池 + 响应头先行 flush]）
+// Output: 实现 ImChannel 的 Web 通道（WebSocket + HTTP 服务器 + 静态页/附件伺服 + 历史/会话 API + GUI 门禁代理[keepAlive 连接池 + 响应头先行 flush + HTML 注入移动端适配 v3 状态联动层]）
 // Pos: 第二个 IM 通道实现（与 WeChat 并列）；浏览器通过 ws://host:port/ws 接入；guiProxy 模式下作为 GUI 的带 Token 门禁网关
 import { createServer, request as httpRequest, Agent, type IncomingMessage, type ServerResponse } from 'node:http'
 import { createServer as createHttpsServer } from 'node:https'
@@ -774,14 +774,14 @@ export function createWebChannel(config: WebChannelConfig, ctx: Context, bridgeA
           pres.on('error', () => res.destroy())
           return
         }
-        // GUI 页面响应：加 no-store 防陈旧 + 注入移动端适配 v2（侧栏全折叠/原生按钮浮起/弹层全屏）
+        // GUI 页面响应：加 no-store 防陈旧 + 注入移动端适配 v3 状态联动层
+        // （仅折叠态 [data-sidebar-collapsed] 生效；点浮起按钮后属性消失、CSS 自动失效、原生布局接管）
         const ctype = String(pres.headers['content-type'] || '')
         if (req.method === 'GET' && ctype.includes('text/html')) {
           const chunks: Buffer[] = []
           pres.on('data', (c: Buffer) => chunks.push(c as Buffer))
           pres.on('end', () => {
-            // 原生能力裸奔：零注入，仅 no-store 防陈旧（v2 注入与原生响应式冲突，经指挥官实测裁撤）
-            const out = Buffer.concat(chunks)
+            const out = Buffer.from(injectMobileAdapter(Buffer.concat(chunks).toString('utf-8')), 'utf-8')
             res.writeHead(pres.statusCode || 200, {
               ...pres.headers,
               'cache-control': 'no-store, must-revalidate',
@@ -871,6 +871,83 @@ function generateToken(): string {
   let out = ''
   for (let i = 0; i < 24; i++) out += alphabet[Math.floor(Math.random() * alphabet.length)]
   return out
+}
+
+// ---------- 移动端适配 v3（状态联动版，0.1.1-rc.2 实测挂点） ----------
+
+/** 注入标记：curl 验证锚点 + 幂等防双注 */
+const MOBILE_ADAPTER_MARKER = 'dsh-mobile-adapter-v3'
+
+/**
+ * 移动端侧栏全折叠适配层（v3 状态联动版）。
+ *
+ * v2 教训（75ac6fe 摘除）：无条件归零侧栏列 = 与原生状态机对抗，点按钮重渲染后被 CSS 压死。
+ * v3 原则：展开态零干预，仅在官方折叠态属性 [data-sidebar-collapsed] 存在时生效；
+ * 点击浮起按钮 → React 移除该属性 → 本层 CSS 自动失效 → 原生展开布局接管。
+ *
+ * 0.1.1-rc.2 磁盘源码实测（dsh-client-ui-layout / -sidebar lib/client.js）：
+ * - 根：div.pI_x6G_frame，折叠态带 data-sidebar-collapsed；列宽经内联 style 写入
+ *   （computeColumns: 折叠 = 56px rail）→ 归零必须 !important 覆盖内联样式
+ * - 列：div.pI_x6G_sidebarCol / _centerCol / _detailsCol
+ * - 折叠按钮：button.hHd-Xa_iconButton.hHd-Xa_toggle，位于 _sidebarCol > logoRow 内，
+ *   zh aria-label「打开侧边栏」（折叠态）/「收起侧边栏」（展开态）
+ * - 窄屏断点：SIDEBAR_AUTO_COLLAPSE = 1024 → 媒体查询对齐 max-width: 1023px
+ */
+function mobileAdapterHtml(): string {
+  return `<!-- ${MOBILE_ADAPTER_MARKER}: 仅折叠态生效；展开态零干预（v3 状态联动） -->
+<style id="${MOBILE_ADAPTER_MARKER}">
+@media (max-width: 1023px) {
+  /* 折叠态：官方 56px rail 轨道归零（!important 压过 frame 内联 gridTemplateColumns） */
+  div[class*='_frame'][data-sidebar-collapsed] {
+    grid-template-columns: 0px minmax(0, 1fr) 0px !important;
+  }
+  /* 折叠态：rail 列几何归零 + 视觉隐藏（visibility 可被子元素显式恢复） */
+  div[class*='_frame'][data-sidebar-collapsed] > div[class*='_sidebarCol'] {
+    width: 0 !important;
+    min-width: 0 !important;
+    max-width: 0 !important;
+    border: none !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    visibility: hidden !important;
+  }
+  /* 折叠态：原生折叠按钮脱离隐藏列，fixed 浮起左上角（fixed 的包含块是视口，
+     不受零宽列 overflow:hidden 裁剪；visibility 显式恢复防父级连累）。
+     选择器全部收口在 _sidebarCol 内，避免误浮起界面其他 toggle 按钮 */
+  div[class*='_frame'][data-sidebar-collapsed] > div[class*='_sidebarCol'] button[class*='_toggle'],
+  div[class*='_frame'][data-sidebar-collapsed] > div[class*='_sidebarCol'] button[aria-label*='侧边栏'],
+  div[class*='_frame'][data-sidebar-collapsed] > div[class*='_sidebarCol'] button[aria-label*='sidebar' i] {
+    position: fixed !important;
+    visibility: visible !important;
+    top: max(10px, env(safe-area-inset-top)) !important;
+    left: max(10px, env(safe-area-inset-left)) !important;
+    z-index: 99990 !important;
+    pointer-events: auto !important;
+    width: 36px !important;
+    height: 36px !important;
+    min-width: 36px !important;
+    padding: 0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    background: rgba(24, 24, 26, 0.85) !important;
+    color: #fff !important;
+    border: none !important;
+    border-radius: 12px !important;
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+  }
+}
+</style>`
+}
+
+/** 把适配层注入 HTML：优先 </head> 前；异常无 head 页面兜底前置。幂等。 */
+function injectMobileAdapter(html: string): string {
+  if (html.includes(MOBILE_ADAPTER_MARKER)) return html
+  const adapter = mobileAdapterHtml()
+  if (/<\/head>/i.test(html)) return html.replace(/<\/head>/i, () => `${adapter}\n</head>`)
+  return `${adapter}\n${html}`
 }
 
 /** 门禁输入页：输入 Token → 写 Cookie → 回到目标页（无任何外部依赖） */
