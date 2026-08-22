@@ -484,3 +484,12 @@ P1：入站附件无 Buffer 回填 / send() 丢 file 变体 / 附件 URL 无路�
 - 重启将终止当前 PM 会话（PM 运行于生产 dsh 内）；新会话可无缝接续（全部状态已落盘）
 
 **待办移交**：指挥官重启后验证清单——① GUI 是否呈现 demo 移动形态 ② im-plugin 加载日志 ③ 公网链路回归（网关+隧道在跑）
+
+### 0.1.1-rc.2 重启后验证（2026-08-22 17:25 +08:00）
+
+- ✅ GUI 前端 = index-ClqxG24t.js（新版 0.1.1-rc.2 生效）
+- ✅ im-plugin 在 0.1.1 加载成功（:3081 health ok，无启动报错）
+- ✅ 网关 :3082 与 http2 隧道重启恢复，新公网地址：behavior-differ-soft-antenna.trycloudflare.com
+- ✅ 公网端到端：门禁 → 新版 bundle 399361b 经代理 200 → events.mux WSS 101 全链路放行
+
+**待指挥官手机实测**：demo 移动形态是否随新版呈现（原生折叠按钮/侧栏/对话轨迹布局）。
