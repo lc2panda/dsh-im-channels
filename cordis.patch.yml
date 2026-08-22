@@ -3,3 +3,39 @@
 - insert:
     - id: dsh-im-plugin
       name: dsh-im-plugin
+      config:
+        # workspace 配置（可选，默认 ~/.dsh/mobile-workspace）
+        workspace:
+          dir: ~/.dsh/mobile-workspace
+          title: mobile
+        
+        # 通道配置（至少启用一个）
+        channels:
+          # Web 通道（浏览器接入，配置后启用）
+          web:
+            port: 3081
+            host: '0.0.0.0'  # 0.0.0.0 监听所有网卡，127.0.0.1 仅本地
+            token: 'your-secure-token-change-me'  # 必须修改！
+            maxUploadSize: 52428800  # 50MB
+            enableHttps: false  # 启用 HTTPS 需提供证书
+            # certPath: /path/to/cert.pem
+            # keyPath: /path/to/key.pem
+            trustProxy: false  # 反向代理后设为 true
+            corsOrigin: '*'  # CORS 允许来源
+          
+          # WeChat 通道（可选）
+          # wechat:
+          #   storageDir: ~/.wechatbot
+          #   logLevel: info
+        
+        # Agent 配置（可选）
+        agent:
+          preset: ''  # 预设 ID，留空使用默认
+          # provider: openai
+          # model: gpt-4
+        
+        # 其他配置
+        maxReplyLength: 4000
+        stripMarkdown: false
+        typingIndicator: true
+

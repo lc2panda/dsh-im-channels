@@ -5,6 +5,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-commands'
 import { createWechatChannel } from './channels/wechat.js'
+import { createWebChannel } from './channels/web.js'
 import { createBridge, MANUAL, type Bridge, type BridgeCommands, type SessionTarget } from './bridge.js'
 import { Config } from './config.js'
 import type { ImChannel, ImMessage } from './types.js'
@@ -176,6 +177,9 @@ export function apply(ctx: Context, config: Config) {
   const channels: ImChannel[] = []
   if (config.channels?.wechat) {
     channels.push(createWechatChannel(config.channels.wechat))
+  }
+  if (config.channels?.web) {
+    channels.push(createWebChannel(config.channels.web, ctx, bridge))
   }
 
   for (const channel of channels) {

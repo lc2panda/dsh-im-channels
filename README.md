@@ -7,6 +7,7 @@ DeepSeek Harness 的 IM（即时通讯）接入插件，支持在个人微信中
 ## 版本
 
 - 插件：0.3.0（预设 / 命令 / 多 workspace / 接管会话 / 完整媒体 / 原生 markdown）
+- **Web 通道：0.1.0（浏览器 WebSocket 接入 + 独立移动端 UI，与微信通道并列）**
 - 支持 dsh：0.1.0-rc.7+
 - 微信通道：@wechatbot/wechatbot 2.2.0+（腾讯 iLink Bot API）
 
@@ -23,6 +24,7 @@ DeepSeek Harness 的 IM（即时通讯）接入插件，支持在个人微信中
 | **原生 markdown** | 微信原生支持 md 渲染，默认保留原始文本（`stripMarkdown: false`） |
 | **超长分段** | 超过单条字符上限自动按段落切多条，巨长再转 `.txt` 附加文件 |
 | **一次性回发** | iLink 协议无编辑/追加端点，整轮完成后一次性发回（避免多段刷屏） |
+| **Web 通道** | 浏览器 `ws://`/`wss://` 双向接入；自带独立移动端聊天 UI（Safe Area/Dark Mode/PWA）；全消息类型 + 历史/会话列表 API + Token 认证 |
 
 ## 目录结构
 
@@ -34,7 +36,11 @@ dsh-im-plugin/
 │   ├── bridge.ts           # 通道无关桥接层（agent 管理 + 多 workspace 路由 + 命令执行）
 │   ├── types.ts            # 通道抽象接口（ImChannel / ImMessage / ImAttachment / ImSendContent）
 │   └── channels/
-│       └── wechat.ts       # 微信 iLink 通道（实现 ImChannel）
+│       ├── wechat.ts       # 微信 iLink 通道（实现 ImChannel）
+│       ├── web.ts          # Web 通道：WS+HTTP 服务器 / 历史·会话 API / 上传 / TLS
+│       ├── web-client.html # 移动端聊天 UI（单文件，内联 CSS/JS）
+│       ├── sw.js           # PWA Service Worker（静态壳离线缓存）
+│       └── icon-*.png      # PWA 图标（192/512）
 ├── dist/                   # @deepseek-ai/dsh-lib build 插件的完整产物
 ├── docs/                   # 设计与任务跟踪文档
 │   ├── DESIGN.md           # 详细设计规范（含真实 API 佐证）
@@ -74,6 +80,55 @@ dsh web
 ```
 
 按终端提示用微信扫描二维码登录。
+
+## Web Channel 使用指南（浏览器接入）
+
+### 启用
+
+在 profile patch（`~/.dsh/profiles/web/cordis.patch.yml`）中为插件追加：
+
+```yaml
+- id: dsh-im-plugin
+  config:
+    channels:
+      web:
+        port: 3081            # Web Channel 独立端口（与 GUI 3080 并行）
+        host: 127.0.0.1       # 外网部署保持回环，交由反向代理对外
+        token: '<强随机Token>' # 必填；客户端首帧认证 + HTTP API Bearer 认证共用
+```
+
+重启 `dsh web` 后，日志打印访问地址。浏览器打开：
+
+```
+http://127.0.0.1:3081/mobile
+```
+
+首次进入输入 Token 与用户 ID（localStorage 持久化），即得独立移动端聊天界面。
+
+### 功能
+
+- **消息**：文本 / 图片 / 文件 / 视频 / 语音上传（multipart → `.im-attachments/<userId>/`）、引用回复（长按菜单）、出站图片/视频/文件自动转下载链接
+- **会话**：侧边栏列表与 `/chat bind 序号` 同源索引、`/chat new` 开新会话、历史消息分页加载
+- **命令**：全部 IM 命令可用（`/help` `/workspace` `/status` `/compact`…）
+- **体验**：Safe Area 刘海屏适配、Dark Mode、虚拟键盘跟随（Visual Viewport）、断线指数重连、打字指示
+- **PWA**：可安装到主屏、静态壳离线缓存（Service Worker）
+
+### API 一览（均需 `?token=` 或 `Authorization: Bearer`）
+
+| 路由 | 说明 |
+|------|------|
+| `GET /mobile` | 移动端页面（免认证） |
+| `GET /api/health` | 健康检查（免认证） |
+| `POST /api/upload` | multipart 单文件上传 |
+| `GET /attachments/:user/:file` | 已上传附件读取 |
+| `GET /api/chats?userId=` | 会话列表（与 `/chat bind` 序号同源） |
+| `GET /api/history/:sessionId?offset&limit` | 会话历史（user/assistant 消息） |
+| `ws://…/ws` | WebSocket（首帧 `{type:'auth',userId,token}`） |
+
+### 外网部署
+
+HTTPS/WSS、Caddy/Nginx/Cloudflare Tunnel 反向代理配置见 [`docs/reverse-proxy-examples.md`](docs/reverse-proxy-examples.md)。
+
 
 ## 内置 DSH 命令（迁移 GUI 可用）
 

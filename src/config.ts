@@ -3,6 +3,7 @@
 // Pos: 插件配置 schema，加载时被 Cordis 校验；凡可调参数必须在此定义
 import Schema from '@deepseek-ai/schemastery'
 import type { WechatChannelConfig } from './channels/wechat.js'
+import type { WebChannelConfig } from './channels/web.js'
 
 export interface Config {
   /** mobile 默认 workspace（分组）；新用户/未指定时归属此分组 */
@@ -16,6 +17,8 @@ export interface Config {
   channels?: {
     /** 微信 iLink 通道（默认启用，{} 即用默认值） */
     wechat?: WechatChannelConfig
+    /** Web 通道（浏览器 WS+HTTP 接入，配置了即启用） */
+    web?: WebChannelConfig
     // 未来：dingtalk?: DingTalkChannelConfig
   }
   /** IM 消息驱动的 dsh agent 配置 */
@@ -41,6 +44,32 @@ export interface Config {
   imageAttachments?: boolean
 }
 
+// Web 通道默认值（通道可选：只有配置了才启用，故不在 channels 级默认值中强制出现）
+const WEB_DEFAULTS: Required<WebChannelConfig> = {
+  port: 3081,
+  host: '127.0.0.1',
+  token: '',
+  maxUploadSize: 50 * 1024 * 1024,
+  enableHttps: false,
+  certPath: '',
+  keyPath: '',
+  trustProxy: false,
+  corsOrigin: '*',
+  attachmentsDir: '.im-attachments',
+}
+const webSchema = Schema.object({
+  port: Schema.number().default(WEB_DEFAULTS.port),
+  host: Schema.string().default(WEB_DEFAULTS.host),
+  token: Schema.string().default(WEB_DEFAULTS.token),
+  maxUploadSize: Schema.number().default(WEB_DEFAULTS.maxUploadSize),
+  enableHttps: Schema.boolean().default(WEB_DEFAULTS.enableHttps),
+  certPath: Schema.string().default(WEB_DEFAULTS.certPath),
+  keyPath: Schema.string().default(WEB_DEFAULTS.keyPath),
+  trustProxy: Schema.boolean().default(WEB_DEFAULTS.trustProxy),
+  corsOrigin: Schema.string().default(WEB_DEFAULTS.corsOrigin),
+  attachmentsDir: Schema.string().default(WEB_DEFAULTS.attachmentsDir),
+}).default({ ...WEB_DEFAULTS })
+
 // 嵌套对象必须给 `.default()` 传完整默认对象（schemastery `default(value: T)` 要求完整 output 类型），
 // 字段内的 default 定义 input 侧可选性。`as Schema<Config>` 调和 input/output 与 Config 类型。
 export const Config = Schema.object({
@@ -60,8 +89,15 @@ export const Config = Schema.object({
       botAgent: 'dsh-im-plugin/0.1.0',
       downloadMedia: true,
     }),
+    web: webSchema,
   }).default({
-    wechat: { storageDir: '~/.wechatbot', logLevel: 'info', botAgent: 'dsh-im-plugin/0.1.0', downloadMedia: true },
+    wechat: {
+      storageDir: '~/.wechatbot',
+      logLevel: 'info',
+      botAgent: 'dsh-im-plugin/0.1.0',
+      downloadMedia: true,
+    },
+    web: { ...WEB_DEFAULTS },
   }),
   agent: Schema.object({
     preset: Schema.string(),
