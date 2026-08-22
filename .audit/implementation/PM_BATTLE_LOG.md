@@ -548,3 +548,9 @@ P1：入站附件无 Buffer 回填 / send() 丢 file 变体 / 附件 URL 无路�
 Epsilon+Zeta 双双验收通过（详见 commit）。node_modules 恢复完整；全量构建 tsc 0 错误；
 网关四项回归全过（v3注入7处标记/门禁/bundle/WSS 101）。
 ⚠️ 命令降级(index.ts)需 dsh 重载插件后生效——生产重启或 HMR 热加载。
+
+### dsh web 重启后核验（2026-08-22 19:20 +08:00）
+- ✅ GUI 新版前端 index-ClqxG24t.js；✅ im-plugin 加载成功（:3081 health ok，命令降级新逻辑已随重启生效）
+- ✅ 门禁网关 :3082（存活未受重启影响）；⚠️ 命名隧道进程随系统清理断开 → 已重启并注册 3 连接
+- ✅ 公网端到端：门禁品牌页/GUI 200(18309b)/WSS events.mux 101 全绿
+**待指挥官手机复测**：① /status 在 GUI 会话的降级输出 ② 侧栏全折叠 v3 效果
