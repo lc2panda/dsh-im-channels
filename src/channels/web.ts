@@ -930,13 +930,36 @@ function mobileAdapterHtml(): string {
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
-    background: rgba(24, 24, 26, 0.85) !important;
-    color: #fff !important;
-    border: none !important;
+    background: rgba(127, 127, 127, 0.14) !important;
+    color: inherit !important;
+    border: 1px solid rgba(128, 128, 128, 0.35) !important;
     border-radius: 12px !important;
     -webkit-backdrop-filter: blur(8px);
     backdrop-filter: blur(8px);
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+  }
+  /* 按钮配色跟随官方 UI 明暗（指挥官实测反馈：勿恒为暗色） */
+  @media (prefers-color-scheme: light) {
+    div[class*='_frame'][data-sidebar-collapsed] button[class*='_toggle'],
+    div[class*='_frame'][data-sidebar-collapsed] button[aria-label*='侧边栏'],
+    div[class*='_frame'][data-sidebar-collapsed] button[aria-label*='sidebar' i] {
+      background: rgba(255, 255, 255, 0.88) !important;
+      color: #0f1115 !important;
+    }
+  }
+  @media (prefers-color-scheme: dark) {
+    div[class*='_frame'][data-sidebar-collapsed] button[class*='_toggle'],
+    div[class*='_frame'][data-sidebar-collapsed] button[aria-label*='侧边栏'],
+    div[class*='_frame'][data-sidebar-collapsed] button[aria-label*='sidebar' i] {
+      background: rgba(28, 28, 30, 0.88) !important;
+      color: #f9fafb !important;
+    }
+  }
+  /* 窄屏隐藏 Session log 导出按钮，顶部空间让给标题区（指挥官裁决） */
+  @media (max-width: 1023px) {
+    button[class*='sessionLogButton' i], [class*='sessionLogButton' i] {
+      display: none !important;
+    }
   }
 }
 </style>`
