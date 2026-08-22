@@ -233,14 +233,38 @@ export function createWebChannel(config: WebChannelConfig, ctx: Context, bridgeA
     if (req.method === 'OPTIONS') { res.writeHead(200); res.end(); return }
 
     try {
-      // 静态页（无需认证）。guiProxy 门户模式下 `/` 让位给 GUI 代理，IM 页固定走 /mobile
-      if (req.method === 'GET' && url.pathname === '/mobile') {
+      // 健康检查（无需认证）
+      if (req.method === 'GET' && url.pathname === '/api/health') {
+        res.writeHead(200, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({ status: 'ok', connections: connections.size }))
+        return
+      }
+
+      // GUI 门户模式（独立网关进程）：本网关即官方 GUI 的带 Token 门面，
+      // 除自身健康检查外的一切路径经门禁反代到 GUI——含 /、/mobile 等全部页面
+      if (guiProxy) {
+        if (!httpAuthed(req, url)) {
+          const accept = req.headers.accept || ''
+          if (req.method === 'GET' && accept.includes('text/html')) {
+            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
+            res.end(gatePageHtml())
+            return
+          }
+          res.writeHead(401, { 'Content-Type': 'application/json' })
+          res.end(JSON.stringify({ error: 'Unauthorized' }))
+          return
+        }
+        proxyToGui(req, res)
+        return
+      }
+
+      // ---- 以下为非门户模式（dsh 进程内嵌 web channel）的自有路由 ----
+      if (req.method === 'GET' && (url.pathname === '/mobile' || url.pathname === '/')) {
         const html = await resolveStaticAsset('web-client.html')
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
         res.end(html)
         return
       }
-      // Service Worker / PWA 图标（无需认证）
       if (req.method === 'GET' && url.pathname === '/sw.js') {
         res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Service-Worker-Allowed': '/' })
         res.end(await resolveStaticAsset('sw.js'))
@@ -252,7 +276,6 @@ export function createWebChannel(config: WebChannelConfig, ctx: Context, bridgeA
         res.end(await resolveStaticAsset(file))
         return
       }
-      // PWA manifest（无需认证）
       if (req.method === 'GET' && url.pathname === '/manifest.json') {
         res.writeHead(200, { 'Content-Type': 'application/json' })
         res.end(JSON.stringify({
