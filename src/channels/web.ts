@@ -757,12 +757,8 @@ export function createWebChannel(config: WebChannelConfig, ctx: Context, bridgeA
           const chunks: Buffer[] = []
           pres.on('data', (c: Buffer) => chunks.push(c as Buffer))
           pres.on('end', () => {
-            let html = Buffer.concat(chunks).toString('utf-8')
-            const adapter = mobileAdapterHtml()
-            html = html.includes('</head>')
-              ? html.replace('</head>', adapter + '\n</head>')
-              : html + adapter
-            const out = Buffer.from(html)
+            // 原生能力裸奔：零注入，仅 no-store 防陈旧（v2 注入与原生响应式冲突，经指挥官实测裁撤）
+            const out = Buffer.concat(chunks)
             res.writeHead(pres.statusCode || 200, {
               ...pres.headers,
               'cache-control': 'no-store, must-revalidate',
@@ -855,55 +851,6 @@ function generateToken(): string {
 }
 
 /** 门禁输入页：输入 Token → 写 Cookie → 回到目标页（无任何外部依赖） */
-/**
- * GUI 移动端适配 v2（基于 Beta §1.7 实证 DOM 挂点，非杜撰 UI）：
- * - 窄屏(<1024px 与官方断点一致)下侧栏/详情列全折叠为 0，工作区占满
- * - 官方原生折叠按钮（aria-label「打开/收起侧边栏」）脱离 0 宽列、固定左上角，点击行为不变
- * - 弹层全屏化 + safe-area + 触控基线
- * 挂点：div.pI_x6G_frame(inline grid) / [data-sidebar-collapsed] / .hHd-Xa_toggle；类名 hash 随版本变，
- * 故叠加 aria-label 属性选择器双路兜底。
- */
-function mobileAdapterHtml(): string {
-  return `<style id="dsh-mobile-adapter-v2">
-@media (max-width: 1023px) {
-  /* 三列 grid 全折叠：侧栏列与详情列归零，中心工作区占满（覆盖 inline style 需 !important） */
-  div[class*="_frame"][style*="grid-template-columns"] {
-    grid-template-columns: 0px minmax(0, 1fr) 0px !important;
-  }
-  div[class*="_sidebarCol"], div[class*="_detailsCol"] {
-    width: 0 !important; min-width: 0 !important; max-width: 0 !important;
-    overflow: hidden !important; padding: 0 !important; border: none !important;
-    pointer-events: none !important;
-  }
-  /* 原生折叠按钮捞出零宽列，固定左上角（点击仍触发官方 toggleSidebar） */
-  @supports (position: fixed) {
-    div[class*="_sidebarCol"] button[class*="_toggle"],
-    button[aria-label="打开侧边栏"], button[aria-label="收起侧边栏"],
-    button[aria-label="Open sidebar"], button[aria-label="Collapse sidebar"] {
-      position: fixed !important;
-      top: max(10px, env(safe-area-inset-top)) !important;
-      left: max(10px, env(safe-area-inset-left)) !important;
-      z-index: 99990 !important;
-      pointer-events: auto !important;
-      background: rgba(24,24,26,.85) !important;
-      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-      border-radius: 12px !important;
-      box-shadow: 0 2px 10px rgba(0,0,0,.28);
-    }
-  }
-  /* 浮层/弹层全屏化 */
-  [data-shell-overlay] > *, [role="dialog"], [class*="modal" i]:not(style), [class*="Modal" i] {
-    max-width: 100vw !important; max-height: 100dvh !important;
-  }
-}
-/* 安全区与触控基线（全断点生效于触屏） */
-@media (pointer: coarse) {
-  html { -webkit-text-size-adjust: 100%; }
-  body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
-}
-</style>`
-}
-
 function gatePageHtml(): string {
   return `<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8">
