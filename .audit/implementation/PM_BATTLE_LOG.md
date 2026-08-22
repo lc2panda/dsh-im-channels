@@ -442,3 +442,15 @@ P1：入站附件无 Buffer 回填 / send() 丢 file 变体 / 附件 URL 无路�
 **Alpha 验收通过并释放**：三问题归因全闭合（CDP:18765 死亡改用 WebBridge；settings=官方设计铁证对照；history abort 真根因=proxyWsUpgrade 缺 Origin 改写→WS 403→重试风暴→abort 折叠 internal；修正 Beta 问三归因——30s 超时产生 TimeoutError 而非该文案）。3 截图入库，时间偏差 1s。
 
 **竞态控制决策**：WS Origin 修复（2行）追加给正持有 web.ts 工作权的 Delta 一并完成，避免双写冲突。追加验证：WS101 三态 + IM 通道回归。
+
+### Delta 交割 + 真根因修复闭环（2026-08-22 17:05 +08:00）
+
+**Delta 验收通过并释放**：keepAlive Agent 池(health 延迟 1.5ms→0.6ms 递减实证复用)/压缩透传审查零解压路径/上游头 flushHeaders；tsc 0 错误五连测全过。附 2 项观察入档（缓存 content-encoding 隐患、maxSockets 余量）。
+
+**WS Origin 修复落地与决定性验证**：
+- GUI 真实下行流路径源码定位：/api/events.mux 与 /api/events.host（client.js:10113/10115）
+- 经网关带页面源 Origin → **双双 101 升级成功**（修复前同条件 403）
+- IM 自有通道 auth+ready 回归正常
+- Git: 2074c1e
+
+**预期效果**：手机强刷后「暂无会话」与「历史加载失败(internal)」应消失——待指挥官实测确认。
