@@ -422,3 +422,17 @@ P1：入站附件无 Buffer 回填 / send() 丢 file 变体 / 附件 URL 无路�
 
 **落盘目录**：.audit/research-v2/
 **竞态控制**：侦察期三人只读+写各自报告文件；修复期按侦察结论再派实施组
+
+### 二阶段批次1战报（2026-08-22 16:40 +08:00）
+
+| 代号 | 状态 | 交付 |
+|------|------|------|
+| Beta | ✅ 完成释放 | BETA_FRONTEND_FACTS.md（247行，四问源码级考证，颠覆"无响应式"误判） |
+| Gamma | ❌ 中断 | 落盘前失败，结论丢失 |
+| Gamma-2 | ✅ 完成交割 | GAMMA_AUTHORITATIVE_RESEARCH.md（235行，26URL实测+14 GitHub API 实测） |
+| Alpha | 🔄 执行中 | CDP 对接 + 视口实测复现 |
+| Delta | 🔄 执行中 | 网关性能三招落地（keepAlive/压缩透传确认/flushHeaders） |
+
+**Beta 颠覆性结论**（源码级）：官方 GUI 本就内置完整窄屏响应式（JS断点1024px rail态+原生折叠按钮+38插件@media）——demo 形态当前版本原生可达。v1 注入层属画蛇添足已撤除；HTML no-store 防缓存陈旧。
+**settings unavailable = 官方安全设计**：特权 RPC 锁 loopback-only（二道门空表不可配），前端检测非环回直接降级不发请求。待指挥官裁决边界。
+**history abort = 前端30s硬超时**：弱网大payload自掐；Delta 正在落地 TTFB 缩短三招。
