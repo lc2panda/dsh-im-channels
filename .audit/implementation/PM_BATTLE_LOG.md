@@ -543,3 +543,8 @@ P1：入站附件无 Buffer 回填 / send() 丢 file 变体 / 附件 URL 无路�
 | Zeta | 9e8dcf54 | 侧栏全折叠 v3——[data-sidebar-collapsed] 状态联动（折叠态 rail 归零+按钮浮起；展开态零干预），吸取 v2 对抗状态机教训 | web.ts |
 
 **settings 边界**：指挥官「设置先这样」= 接受 loopback 定案 ✅
+
+### 批次3交割闭环（2026-08-22 19:05 +08:00）
+Epsilon+Zeta 双双验收通过（详见 commit）。node_modules 恢复完整；全量构建 tsc 0 错误；
+网关四项回归全过（v3注入7处标记/门禁/bundle/WSS 101）。
+⚠️ 命令降级(index.ts)需 dsh 重载插件后生效——生产重启或 HMR 热加载。
