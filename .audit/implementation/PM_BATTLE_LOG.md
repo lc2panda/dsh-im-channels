@@ -298,3 +298,59 @@ P1：入站附件无 Buffer 回填 / send() 丢 file 变体 / 附件 URL 无路�
 5. sanitizeSegment 剥掉扩展名点号 → 附件路径无法回读（已修：允许点号、显式拒绝 .. 穿越）
 
 **时间**：2026-08-22 09:55:00 +08:00
+
+---
+
+## 🏁 作战结束（T+5:16）
+
+**时间**：2026-08-22 10:45:00 +08:00
+
+**最终交付**：
+- ✅ 30/30 TODO 全部完成（100%）
+- ✅ 构建零错误 + 冒烟 26/26 + E2E 5/5（隔离真实 dsh）
+- ✅ Git 提交 8d2e484 + 标签 v0.2.0-web-channel-full
+- ✅ 缺陷台账：审查+测试共抓出并修复 11 个（4×P0 致命 + 7×P1）
+
+**关键决策记录**：
+1. 子 agent 两队相继失败 → PM 直接接管全部实现（质量优先）
+2. 指挥官审查令 → 发现 4 个 P0 杜撰 API（源码事实优先铁律的胜利）
+3. E2E 用隔离 HOME 副本 + symlink 注入，零生产状态污染、零模型配额消耗
+4. LLM 会话级联测诚实登记为待指挥官 live 验收项，不伪造
+
+**签字**：🌿 香草少校
+
+## 🌐 Cloudflare Tunnel 本地部署记录（2026-08-22 10:53 +08:00）
+
+**指挥官指令**：停止所有后台任务 → 方案三 Cloudflare Tunnel 完成本地部署
+
+**执行**：
+1. ✅ 后台任务全部终态确认（bash-1~4），残留进程清理，端口 3081/3096/3199 干净
+2. ✅ brew 安装 cloudflared 2026.8.2
+3. ✅ 部署实例：~/.dsh 全量隔离副本（/tmp/dsh-deploy-xPGP）+ 开发版插件 symlink
+   - Web Channel @127.0.0.1:3081，GUI --port 0（随机，不冲突生产）
+   - Token：强随机 32hex（DEPLOY_CREDENTIALS.txt）
+   - trustProxy: true（隧道场景）
+4. ✅ Quick Tunnel 模式（本机无 ~/.cloudflared 登录凭证、无自有域名授权，
+   命名 tunnel 的 login 需浏览器交互——采用零配置 quick tunnel 完成交付）
+
+**公网地址**：https://reaching-reservation-lawrence-built.trycloudflare.com/mobile
+
+**外网验证（全部经 Cloudflare 边缘）**：
+- GET /mobile → HTTP 200（25KB 页面）
+- GET /api/health → {"status":"ok"}
+- 无 token → 401 ✅
+- 带 token /api/chats → 合法 JSON ✅
+- WSS 认证+ready 全链路 ✅
+
+**配置固化**：
+- 生产 profile patch（~/.dsh/profiles/web/cordis.patch.yml）已写入 channels.web 配置
+  —— 生产 dsh web 下次重启自动启用 Web Channel @3081
+- ⚠️ 当前生产 GUI 进程未重启（重启会中断 PM 所在会话），由指挥官择机执行
+
+**已知边界（诚实登记）**：
+1. Quick Tunnel 地址每次重启随机变化、无 SLA；固定域名需 `cloudflared tunnel login`
+   （浏览器授权）+ 自有域名后按 docs/reverse-proxy-examples.md 方案三切换命名 tunnel
+2. 部署实例为隔离副本（/tmp/dsh-deploy-xPGP）：手机发消息使用副本内的 agent 状态；
+   与生产 GUI 会话数据分叉。合并方式：生产重启后改指 localhost:3081 即为同一实例
+3. 部署实例与 cloudflared 均为本会话后台 job（bash-6/bash-7），会话结束即停止；
+   长期运行建议 launchd/launchctl 托管（交付说明已含命令）
