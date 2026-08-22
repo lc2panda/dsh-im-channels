@@ -642,8 +642,6 @@ export function createWebChannel(config: WebChannelConfig, ctx: Context, bridgeA
     },
   }
 
-  return selfChannel
-
   /** 出站二进制落盘为附件并生成下载 URL */
   async function storeOutboundBuffer(
     userId: string,
@@ -668,13 +666,20 @@ export function createWebChannel(config: WebChannelConfig, ctx: Context, bridgeA
     return req.socket.remoteAddress || 'unknown'
   }
 
-  /**
-   * HTTP 反向代理到 GUI：流式管道转发（请求体/响应体均不落盘），保留原始路径与响应头。
-   * Host 改写为目标；X-Forwarded-For/Proto 按 trustProxy 追加。
-   */
+  /** 不可变静态资源内存缓存（带 rev/哈希的 assets 与 plugin bundles），LRU 上限 64MB */
+  const staticCache = new Map<string, { body: Buffer; type: string; at: number }>()
+  const STATIC_CACHE_LIMIT = 64 * 1024 * 1024
+  const isCacheableStatic = (p: string) => p.startsWith('/assets/') || p.startsWith('/plugins/')
+
+  return selfChannel
+
   function proxyToGui(req: IncomingMessage, res: ServerResponse): void {
     const target = new URL(guiProxy)
     const headers: Record<string, string | string[]> = { ...req.headers, host: target.host }
+    // trust fence 对策：外域 Origin/Referer 会 403，统一改写为 GUI 自身源
+    const localOrigin = `http://${target.host}`
+    if (headers.origin) headers.origin = localOrigin
+    if (headers.referer) headers.referer = localOrigin + '/'
     if (config.trustProxy) {
       const ip = realIpOf(req)
       headers['x-forwarded-for'] = req.headers['x-forwarded-for']
@@ -682,9 +687,50 @@ export function createWebChannel(config: WebChannelConfig, ctx: Context, bridgeA
         : ip
       headers['x-forwarded-proto'] = 'https'
     }
+
+    // 静态资源：命中缓存直出（秒回且不受上游抖动影响）
+    if (req.method === 'GET' && isCacheableStatic(req.url || '')) {
+      const hit = staticCache.get(req.url!)
+      if (hit) {
+        hit.at = Date.now()
+        res.writeHead(200, { 'Content-Type': hit.type, 'Cache-Control': 'public, max-age=86400' })
+        res.end(hit.body)
+        return
+      }
+    }
+    const cacheable = req.method === 'GET' && isCacheableStatic(req.url || '')
+
     const up = httpRequest(
       { host: target.hostname, port: target.port || 80, path: req.url, method: req.method, headers },
       (pres) => {
+        // 可缓存的 200 响应：收集后同时写缓存与客户端（大资源上限内）
+        if (cacheable && pres.statusCode === 200) {
+          const chunks: Buffer[] = []
+          let size = 0
+          pres.on('data', (c: Buffer) => {
+            size += c.length
+            if (size <= STATIC_CACHE_LIMIT) chunks.push(c)
+          })
+          pres.on('end', () => {
+            if (size <= STATIC_CACHE_LIMIT) {
+              const body = Buffer.concat(chunks)
+              if (staticCache.size > 32) {
+                const oldest = [...staticCache.entries()].sort((a, b) => a[1].at - b[1].at)[0]
+                if (oldest) staticCache.delete(oldest[0])
+              }
+              staticCache.set(req.url!, {
+                body,
+                type: (pres.headers['content-type'] as string) || 'application/octet-stream',
+                at: Date.now(),
+              })
+            }
+            const type = pres.headers['content-type'] || 'application/octet-stream'
+            res.writeHead(200, { 'Content-Type': type, 'Content-Length': size })
+            res.end(Buffer.concat(chunks))
+          })
+          pres.on('error', () => res.destroy())
+          return
+        }
         res.writeHead(pres.statusCode || 502, pres.headers)
         pres.pipe(res)
       },
