@@ -499,3 +499,27 @@ P1：入站附件无 Buffer 回填 / send() 丢 file 变体 / 附件 URL 无路�
 （v2 无条件 sidebarCol width:0 + pointer-events:none 与官方 narrowExpanded 状态机脱节）。
 处置：mobileAdapterHtml 整体删除，HTML 分支还原纯透传+no-store。0.1.1 官方响应式裸奔实测中。
 教训：外挂 CSS 对抗原生状态机 = 反模式；"原生能力适配"的唯一正解是让原生跑起来。
+
+## 🌐 固定域名部署完成（2026-08-22 17:52 +08:00）
+
+**指挥官域名**：mharness.easy2ai.com（Cloudflare 托管）
+
+**执行链**：
+1. ✅ cloudflared tunnel login（指挥官浏览器授权 easy2ai.com zone，cert.pem 落盘）
+2. ✅ 命名隧道 dsh-chat 创建（ID b56fea71-2a30-4128-a2c9-be365a90516c）
+3. ✅ CNAME mharness.easy2ai.com → 隧道自动路由
+4. ✅ ~/.cloudflared/config.yml 固定配置（http2 协议 + ingress → localhost:3082 门禁网关 + 404 兜底）
+5. ✅ Quick Tunnel 退役，命名隧道常驻运行
+
+**五项全链路验证全过**：
+- 门禁页触发 ✅ / GUI壳+新版前端 index-ClqxG24t.js ✅ / bundle 399361b 完整 ✅
+- 无 token API 401 ✅ / WSS events.mux 经固定域名 101 放行 ✅
+
+**最终形态**：
+手机/任何设备 → https://mharness.easy2ai.com/mobile（固定地址·CF边缘TLS·永久有效）
+  ↓ Named Tunnel dsh-chat（launchd 可托管自启）
+门禁网关 :3082（Token: DEPLOY_CREDENTIALS.txt · Cookie 7天 · 流式代理 · 静态缓存）
+  ↓
+生产 GUI :3080（dsh 0.1.1-rc.2 原生移动形态）
+
+**长期运维建议**：launchd 托管 cloudflared 与网关两进程实现开机自启与崩溃拉起（命令已备，按需部署）。
