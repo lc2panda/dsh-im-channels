@@ -275,7 +275,8 @@ export function createWebChannel(config: WebChannelConfig, ctx: Context, bridgeA
         (req.method === 'POST' && url.pathname === '/api/upload') ||
         (req.method === 'GET' && url.pathname.startsWith('/attachments/')) ||
         (req.method === 'GET' && url.pathname.startsWith('/api/history/')) ||
-        (req.method === 'GET' && url.pathname === '/api/chats')
+        (req.method === 'GET' && url.pathname === '/api/chats') ||
+        (req.method === 'POST' && url.pathname === '/api/mobile-probe')
 
       // GUI 门户模式：非通道自有路径一律经门禁反代到本地 GUI（裁决：公网入口必须 Token 保护）
       if (guiProxy && !isOwnApi) {
@@ -292,6 +293,18 @@ export function createWebChannel(config: WebChannelConfig, ctx: Context, bridgeA
           return
         }
         proxyToGui(req, res)
+        return
+      }
+
+      // 移动端 DOM 探针回传（适配迭代数据源）
+      if (req.method === 'POST' && url.pathname === '/api/mobile-probe') {
+        const chunks: Buffer[] = []
+        for await (const c of req) chunks.push(c as Buffer)
+        try {
+          console.log('[im/web][mobile-probe]', Buffer.concat(chunks).toString().slice(0, 2000))
+        } catch { /* 忽略非法体 */ }
+        res.writeHead(204)
+        res.end()
         return
       }
 
@@ -731,6 +744,27 @@ export function createWebChannel(config: WebChannelConfig, ctx: Context, bridgeA
           pres.on('error', () => res.destroy())
           return
         }
+        // GUI 页面响应：注入移动端适配层（窄屏抽屉化 + 安全区 + DOM 探针）
+        const ctype = String(pres.headers['content-type'] || '')
+        if (req.method === 'GET' && ctype.includes('text/html')) {
+          const chunks: Buffer[] = []
+          pres.on('data', (c: Buffer) => chunks.push(c as Buffer))
+          pres.on('end', () => {
+            let html = Buffer.concat(chunks).toString('utf-8')
+            const injection = mobileAdapterHtml()
+            html = html.includes('</head>')
+              ? html.replace('</head>', injection + '\n</head>')
+              : html + injection
+            const out = Buffer.from(html)
+            res.writeHead(pres.statusCode || 200, {
+              ...pres.headers,
+              'content-length': String(out.length),
+            })
+            res.end(out)
+          })
+          pres.on('error', () => res.destroy())
+          return
+        }
         res.writeHead(pres.statusCode || 502, pres.headers)
         pres.pipe(res)
       },
@@ -796,6 +830,93 @@ function generateToken(): string {
 }
 
 /** 门禁输入页：输入 Token → 写 Cookie → 回到目标页（无任何外部依赖） */
+/** GUI 移动端适配注入层：窄屏抽屉化 CSS + DOM 探针（采集结构回传 /api/mobile-probe 供迭代精准选择器） */
+function mobileAdapterHtml(): string {
+  return `<style id="dsh-mobile-adapter">
+@media (max-width: 900px) {
+  /* 触控与安全区基线 */
+  html { -webkit-text-size-adjust: 100%; }
+  body { padding-left: env(safe-area-inset-left) !important; padding-right: env(safe-area-inset-right) !important; }
+  button, [role="button"] { min-height: 40px; }
+  /* 弹层/设置页全屏化 */
+  [role="dialog"], [class*="modal" i]:not(style), [class*="Modal" i], [class*="drawer-content" i] {
+    max-width: 100vw !important; max-height: 100dvh !important;
+  }
+}
+/* 抽屉态：由注入的汉堡按钮控制 */
+html.dsh-drawer-open [data-dsh-drawer] {
+  transform: translateX(0) !important;
+  box-shadow: 8px 0 32px rgba(0,0,0,.35);
+}
+#dsh-hamburger {
+  position: fixed; z-index: 99999;
+  top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left));
+  width: 44px; height: 44px; border-radius: 12px;
+  background: rgba(20,20,22,.82); color: #fff; border: 1px solid rgba(255,255,255,.14);
+  font-size: 19px; line-height: 42px; text-align: center; cursor: pointer;
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  display: none; user-select: none; -webkit-user-select: none;
+}
+@media (max-width: 900px) { #dsh-hamburger { display: block; } }
+</style>
+<script id="dsh-mobile-probe">(function(){
+  if (window.__dshMobileProbe) return; window.__dshMobileProbe = 1
+  var send = function (payload) {
+    try { fetch('/api/mobile-probe', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) }).catch(function(){}) } catch (e) {}
+  }
+  // DOM 探针：等渲染稳定后采集侧栏/抽屉候选与顶层结构（供服务端迭代精准选择器）
+  setTimeout(function () {
+    try {
+      var pick = function (el) { return { tag: el.tagName, cls: String(el.className).slice(0,120), w: el.offsetWidth, h: el.offsetHeight, fixed: getComputedStyle(el).position === 'fixed' } }
+      var candidates = []
+      document.querySelectorAll('body *').forEach(function (el) {
+        if (candidates.length > 40) return
+        var cls = String(el.className || '')
+        if (/sidebar|drawer|collapse|panel|nav/i.test(cls) && el.offsetWidth > 80) candidates.push(pick(el))
+      })
+      var fixedEls = []
+      document.querySelectorAll('body > *').forEach(function (el) {
+        var s = getComputedStyle(el)
+        if ((s.position === 'fixed' || s.position === 'sticky') && fixedEls.length < 15) fixedEls.push({ tag: el.tagName, cls: String(el.className).slice(0,100), pos: s.position, left: el.offsetLeft, top: el.offsetTop, w: el.offsetWidth })
+      })
+      send({ url: location.pathname, vw: innerWidth, vh: innerHeight,
+        topLevels: [].map.call(document.body.children, pick).slice(0, 25),
+        drawerCandidates: candidates.slice(0, 12), fixedEls: fixedEls })
+    } catch (e) { send({ probeError: String(e) }) }
+  }, 2500)
+
+  // 汉堡按钮：窄屏折叠/展开左侧栏（对探针识别出的容器打标记；首版用通用启发式）
+  function enhance() {
+    if (innerWidth > 900 || document.getElementById('dsh-hamburger')) return
+    var btn = document.createElement('div'); btn.id = 'dsh-hamburger'; btn.textContent = '☰'
+    btn.addEventListener('click', function () {
+      var drawer = document.querySelector('[data-dsh-drawer]')
+      if (drawer) document.documentElement.classList.toggle('dsh-drawer-open')
+    })
+    document.body.appendChild(btn)
+    // 启发式找侧栏：视口左侧、宽度 180-420px、高占 70%+ 的元素
+    setTimeout(function () {
+      if (document.querySelector('[data-dsh-drawer]')) return
+      var best = null
+      document.querySelectorAll('body *').forEach(function (el) {
+        var r = el.getBoundingClientRect()
+        if (r.left <= 4 && r.width >= 180 && r.width <= 430 && r.height >= innerHeight * 0.7) {
+          if (!best || r.width < best.getBoundingClientRect().width) best = el
+        }
+      })
+      if (best) {
+        best.setAttribute('data-dsh-drawer', '')
+        best.style.transform = 'translateX(-105%)'
+        best.style.transition = 'transform .26s ease'
+        best.style.zIndex = '88888'
+      }
+    }, 800)
+  }
+  addEventListener('resize', enhance); addEventListener('load', enhance)
+  new MutationObserver(enhance).observe(document.documentElement, { childList: true, subtree: true })
+})()</script>`
+}
+
 function gatePageHtml(): string {
   return `<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8">
