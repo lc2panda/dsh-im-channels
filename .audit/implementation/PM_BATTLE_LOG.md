@@ -554,3 +554,8 @@ Epsilon+Zeta 双双验收通过（详见 commit）。node_modules 恢复完整�
 - ✅ 门禁网关 :3082（存活未受重启影响）；⚠️ 命名隧道进程随系统清理断开 → 已重启并注册 3 连接
 - ✅ 公网端到端：门禁品牌页/GUI 200(18309b)/WSS events.mux 101 全绿
 **待指挥官手机复测**：① /status 在 GUI 会话的降级输出 ② 侧栏全折叠 v3 效果
+
+### v3.1 迭代（2026-08-22 19:55 +08:00，指挥官手机实测反馈）
+① 折叠按钮恒暗色 → 改 prefers-color-scheme 双模式（浅白/暗黑），随官方 UI
+② Session log 下载按钮窄屏隐藏（选择器 [class*=sessionLogButton]← dsh-session-log-export 包 HeaderAction 插槽源码定位）
+③ 附件+语音输入：按 plugin design skill 规范开展中（先源码考证 client-ui-input 官方能力现状）
