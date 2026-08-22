@@ -404,3 +404,21 @@ P1：入站附件无 Buffer 回填 / send() 丢 file 变体 / 附件 URL 无路�
 - 公网：https://portal-franklin-sub-when.trycloudflare.com（Token: 见 DEPLOY_CREDENTIALS.txt）
 - 网关启动命令：GATE_PORT=3082 GATE_TOKEN=<token> node .audit/implementation/deploy-gateway.mjs
 
+
+---
+
+# 🎖️ 第二阶段作战 — 移动端原生能力对齐（2026-08-22 15:40 +08:00 启动）
+
+**指挥官指令**（6 项）：① 公网 GUI 空壳(403 settings/history abort) ② 移动端适配必须原生能力对齐 demo，禁止杜撰 UI，调研 GitHub 成熟方案 ③ 固定域名后续配 ④ Token 门禁保持 ⑤ CDP Bridge ws://127.0.0.1:18765 可用（实测暂未监听，待浏览器在线）⑥ 授权 10-18 人团队分批作战、PM 只管验收、可信溯源落盘
+
+**时间核验**：本机 2026-08-22 15:38:45 +0800 ≡ UTC 07:39 自洽 ✅（外部 API 被网络策略限，隧道正常佐证外网可达）
+
+**批次 1 侦察队编成（3 人并行）**：
+| 代号 | 任务 | 关键产出 |
+|------|------|---------|
+| Alpha (a6d2acab) | CDP 对接 + iPhone 视口实测复现三问题 | ALPHA_MOBILE_RECON.md |
+| Beta (dc0ae949) | dsh-web-frontend 四问源码考证（响应式真相/settings判定/abort链路/fence全规则） | BETA_FRONTEND_FACTS.md |
+| Gamma (3bdcbb1f) | 联网权威方案交叉验证（SPA适配/SSE反代陷阱/fence边界/CDP标准流程） | GAMMA_AUTHORITATIVE_RESEARCH.md |
+
+**落盘目录**：.audit/research-v2/
+**竞态控制**：侦察期三人只读+写各自报告文件；修复期按侦察结论再派实施组
