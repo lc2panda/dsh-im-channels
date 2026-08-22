@@ -527,3 +527,7 @@ P1：入站附件无 Buffer 回填 / send() 丢 file 变体 / 附件 URL 无路�
 ### 门户语义收紧（2026-08-22 17:58 +08:00）
 指挥官实测 /mobile 泄漏自建简陋页 → guiProxy 模式重构为纯 GUI 门面：health 外全路径门禁+反代；
 自有路由仅进程内嵌模式生效。五项公网验证全过。正式入口 = https://mharness.easy2ai.com/
+
+### 门禁页品牌化（2026-08-22 18:10 +08:00）
+指挥官裁决：锁emoji→官方鲸鱼SVG；文案→DeepSeek Harness/移动端；风格对齐官方。
+实现：内嵌官方 favicon.svg 原文件；配色复刻官方 boot 令牌双模式。验证全过。
