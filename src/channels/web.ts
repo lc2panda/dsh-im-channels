@@ -788,12 +788,25 @@ export function createWebChannel(config: WebChannelConfig, ctx: Context, bridgeA
   /** WS 反向代理到 GUI：101 握手头回写 + 双向管道（GUI 实时通信原样透传） */
   function proxyWsUpgrade(req: IncomingMessage, socket: import('node:stream').Duplex, head: Buffer): void {
     const target = new URL(guiProxy)
+    // 与 proxyToGui 对齐：改写 host + trust fence 对策。漏掉 Origin/Referer 改写时，
+    // 带页面源 Origin 的 WS upgrade 会被 GUI browser-trust fence 403 → events 流必断 → 重试风暴
+    const headers: Record<string, string | string[]> = { ...req.headers, host: target.host }
+    const localOrigin = `http://${target.host}`
+    if (headers.origin) headers.origin = localOrigin
+    if (headers.referer) headers.referer = localOrigin + '/'
+    if (config.trustProxy) {
+      const ip = realIpOf(req)
+      headers['x-forwarded-for'] = req.headers['x-forwarded-for']
+        ? `${req.headers['x-forwarded-for']}, ${ip}`
+        : ip
+      headers['x-forwarded-proto'] = 'https'
+    }
     const up = httpRequest({
       host: target.hostname,
       port: target.port || 80,
       path: req.url,
       method: req.method,
-      headers: { ...req.headers, host: target.host },
+      headers,
       agent: guiAgent,
     })
     up.on('upgrade', (pres, psock, phead) => {
