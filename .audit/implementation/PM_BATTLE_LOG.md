@@ -436,3 +436,9 @@ P1：入站附件无 Buffer 回填 / send() 丢 file 变体 / 附件 URL 无路�
 **Beta 颠覆性结论**（源码级）：官方 GUI 本就内置完整窄屏响应式（JS断点1024px rail态+原生折叠按钮+38插件@media）——demo 形态当前版本原生可达。v1 注入层属画蛇添足已撤除；HTML no-store 防缓存陈旧。
 **settings unavailable = 官方安全设计**：特权 RPC 锁 loopback-only（二道门空表不可配），前端检测非环回直接降级不发请求。待指挥官裁决边界。
 **history abort = 前端30s硬超时**：弱网大payload自掐；Delta 正在落地 TTFB 缩短三招。
+
+### Alpha 交割 + Delta 追加指令（2026-08-22 16:50 +08:00）
+
+**Alpha 验收通过并释放**：三问题归因全闭合（CDP:18765 死亡改用 WebBridge；settings=官方设计铁证对照；history abort 真根因=proxyWsUpgrade 缺 Origin 改写→WS 403→重试风暴→abort 折叠 internal；修正 Beta 问三归因——30s 超时产生 TimeoutError 而非该文案）。3 截图入库，时间偏差 1s。
+
+**竞态控制决策**：WS Origin 修复（2行）追加给正持有 web.ts 工作权的 Delta 一并完成，避免双写冲突。追加验证：WS101 三态 + IM 通道回归。
