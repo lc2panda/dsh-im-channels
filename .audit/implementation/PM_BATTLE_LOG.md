@@ -563,3 +563,15 @@ Epsilon+Zeta 双双验收通过（详见 commit）。node_modules 恢复完整�
 ### Eta 中断 + Eta-2 重派（2026-08-22 20:05 +08:00 前后，以 date 为准）
 Eta (11616fa3) 落盘前失败零产出 → Eta-2 (956793cd) 重派同任务书，
 新增铁律「边考证边分段落盘」防成果丢失。v3.1（按钮配色双模式+SessionLog窄屏隐藏）已上线待实测。
+
+### Eta-2 考证交割（2026-08-23 15:05 +08:00 前后）
+五问闭合：官方输入栏(InputBar, conversation:3560)无📎无🎤；"＋"=斜杠命令菜单；附件仅粘贴/拖拽隐形入口
+(base64 内联 session.prompt)；wire 仅 text/image 两类块，audio/file/video 无法进 prompt。
+评级：附件=C-lite(conversation.input.attachments 席位自带 onAddImages(files) 官方回调，补按钮即可，
+校验走官方 intakeImages 四重限额)；语音=C-full(MediaRecorder→网关ASR代理→文本回填草稿，需外部ASR服务)。
+骨架已按 dsh-design-plugin 规范写入报告 5.2-5.3(schema/inject/effect清理/流向图)。
+
+### 批次4启动 — Phase A 附件 C-lite（2026-08-23 15:15 +08:00 前后）
+Phi (cfbfb47b) 派单：client 模块开发（slots 席位 conversation.input.attachments 注入 📎 → onAddImages 官方回调）。
+情报：Eta-2 报告骨架 + session-log-export 范例包 + design-plugin 红线自查。
+**Phase B 语音 C-full 待指挥官裁决 ASR 服务来源**（asrEndpoint/asrModel 配置必填，缺失则按红线9响亮失败）。
