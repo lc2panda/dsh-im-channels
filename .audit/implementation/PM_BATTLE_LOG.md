@@ -590,3 +590,8 @@ PM 验收抽查通过：产物 14KB 工厂形态/dsh.client 声明/exports 双�
 ### 批次5启动 — Psi 附件按钮 v2（2026-08-23 16:45 +08:00 前后）
 指挥官裁决：① 按钮移至输入框底部 ② 任意文件类型（图片保留官方链路；文本类读入草稿；二进制上传存盘回填服务器路径供 agent 读取——wire 仅 text/image 的约束下最通用形态）
 Psi (f2781b42) 派单：composer-attach v2 分流处理 + 底部定位 + 网关 upload 响应补 path 字段
+
+### Psi 交割 — 附件 v2 完成（2026-08-23 17:12 +08:00 前后）
+PM 验收：tsc 0 错误 + build-client 成功 + 特征抽查（onAddImages/readAsText/服务器路径/data-composer-card 共9处）+ upload path 字段实证。
+选型偏离备裁登记：portal 替代 MutationObserver（受控等价更安全）。Psi 释放。
+待指挥官：重启 dsh web（boot 图 rev 更新 + 3081 upload 新响应生效）→ 手机五验收点实测。
