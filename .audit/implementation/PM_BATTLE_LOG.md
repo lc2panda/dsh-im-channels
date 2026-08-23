@@ -586,3 +586,7 @@ Phi (cfbfb47b) 派单：client 模块开发（slots 席位 conversation.input.at
 PM 验收抽查通过：产物 14KB 工厂形态/dsh.client 声明/exports 双路径/席位与 onAddImages 特征 6 处/syntax OK。
 注册链：web profile bundles 已含 dsh-im-plugin → 重启后自动入 boot 图（仿真+在线探测双重证明）。
 待指挥官重启 dsh web → 手机强刷验证 📎 按钮（输入卡顶部左侧）。
+
+### 批次5启动 — Psi 附件按钮 v2（2026-08-23 16:45 +08:00 前后）
+指挥官裁决：① 按钮移至输入框底部 ② 任意文件类型（图片保留官方链路；文本类读入草稿；二进制上传存盘回填服务器路径供 agent 读取——wire 仅 text/image 的约束下最通用形态）
+Psi (f2781b42) 派单：composer-attach v2 分流处理 + 底部定位 + 网关 upload 响应补 path 字段
