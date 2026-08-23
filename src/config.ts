@@ -42,6 +42,23 @@ export interface Config {
   inboundMedia?: boolean
   /** rc.8：入站图片经 attachments 服务成为真 ImageBlock（多模态模型可直接看图）；缺省 true */
   imageAttachments?: boolean
+  /**
+   * 【接口预留·未实现】语音输入能力（指挥官裁决 2026-08-23：暂缓，仅预留）。
+   * 未来形态：客户端 MediaRecorder 录音 → 网关 ASR 代理转写（密钥不下发浏览器）→ 文本回填草稿。
+   * 启用前 enabled 恒为 false 且零行为；设计骨架见 .audit/research-v2/ETA_INPUT_CAPABILITY.md §5.3。
+   */
+  voice?: {
+    /** 总开关；false 时任何语音相关路径零行为 */
+    enabled?: boolean
+    /** 单条录音上限（秒），预留 */
+    maxDurationSeconds?: number
+    /** 录音 MIME 提示（iOS Safari 需回退 audio/mp4），预留 */
+    mimeHint?: string
+    /** ASR 转写服务端点（网关代理转发，密钥留在服务端），预留 */
+    asrEndpoint?: string
+    /** ASR 模型名，预留 */
+    asrModel?: string
+  }
 }
 
 // Web 通道默认值（通道可选：只有配置了才启用，故不在 channels 级默认值中强制出现）
