@@ -42,11 +42,29 @@ dsh-im-plugin/
 │       ├── sw.js           # PWA Service Worker（静态壳离线缓存）
 │       └── icon-*.png      # PWA 图标（192/512）
 ├── dist/                   # @deepseek-ai/dsh-lib build 插件的完整产物
+├── client/                 # 浏览器面（dsh.client）：官方 GUI 输入栏 📎 附件按钮（composer-attach.tsx）
+├── lib/                    # client 构建产物（__ModuleLoader__.load 工厂形态，exports["./client"] 指向此处）
+├── scripts/                # client 构建（esbuild）与产物单元验证脚本
 ├── docs/                   # 设计与任务跟踪文档
 │   ├── DESIGN.md           # 详细设计规范（含真实 API 佐证）
 │   └── TODO.md             # 当前任务状态
 └── package.json
 ```
+
+## 官方 GUI 附件按钮（client 半区，0.1.1）
+
+通过官方 slots 席位 `conversation.input.attachments` 注入 📎 按钮：点击唤起系统文件选择器，
+文件交给席位自带的 `onAddImages` 官方回调（四重限额校验/toast/草稿全走官方链路），另保留
+缩略栏、整页拖拽邀请与原图灯箱。注册以 `priority: -1` 遮蔽官方 occupant，插件卸载即自动回归官方实现。
+
+- 源：`client/composer-attach.tsx`（唯一事实源）｜产物：`lib/client.js`（`window.__ModuleLoader__.load` 形态）
+- 接入链：`package.json > dsh.client {platform:"web", inject:[runtime, locale]}` + `exports["./client"]` →
+  `@deepseek-ai/dsh-client-modules` node 半区扫描 loader entry `dsh-im-plugin` → 哈希入
+  `window.__DSH_BOOT__` → 伺服 `/plugins/dsh-im-plugin/client.js`。**包级声明变更需重启 dsh 生效**；
+  之后仅改产物内容可经 client-hmr 热更（rev 变化）。
+- 构建 / 验证：`pnpm run build:client && pnpm run typecheck:client && node scripts/verify-client.mjs`
+- 考证依据：`.audit/research-v2/ETA_INPUT_CAPABILITY.md`（席位契约 §5.2、wire 白名单 §4.1）
+
 
 ## 快速开始
 

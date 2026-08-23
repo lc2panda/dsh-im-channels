@@ -19,3 +19,12 @@
 - 原生 native 流式（如要需推动 iLink 协议支持编辑/追加端点）
 - 一次只下载首个附件；多附件需调 `bot.download`，不适合一系列图/文件；可改为逐个 `download` 调用
 - GUI / 不渲染 markdown 客户端用户切换：调 `stripMarkdown: true`
+
+## 2026-08-23 新增：官方 GUI 📎 附件按钮（client 半区）
+- ✅ 已实现并过三重静态验证：`client/composer-attach.tsx` → `lib/client.js`；席位 `conversation.input.attachments`
+  （priority -1 遮蔽官方 occupant，卸载自动回归）；文件经席位 `onAddImages` 走官方 intakeImages 四重限额链。
+- 注册链：`package.json > dsh.client` + `exports["./client"]` + `exports["./package.json"]`（node 半区
+  require.resolve 子路径需要后者）→ `__DSH_BOOT__`。**需重启 dsh 后生效**（包级元数据仅启动期扫描）；
+  真机按钮效果待指挥官实测。
+- 验证：`pnpm run build:client`（esbuild 产物）+ `pnpm run typecheck:client`（真实 dsh 类型全链）+
+  `node scripts/verify-client.mjs`（16 项断言全过）。未 commit、未重启生产 dsh。

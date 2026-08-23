@@ -7,16 +7,21 @@
   "types": "dist/index.d.ts",
   "files": [
     "dist",
+    "lib",
     "cordis.patch.yml"
   ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    }
+    },
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && node -e \"const fs=require('fs'); fs.mkdirSync('dist/channels',{recursive:true}); for (const f of ['web-client.html','sw.js','icon-192.png','icon-512.png']) fs.copyFileSync('src/channels/'+f,'dist/channels/'+f)\"",
+    "build:client": "node scripts/build-client.mjs",
+    "typecheck:client": "tsc -p tsconfig.client.json",
     "prepare": "pnpm run build"
   },
   "dependencies": {
@@ -27,7 +32,10 @@
   "devDependencies": {
     "@types/node": "^22.0.0",
     "@types/qrcode-terminal": "^0.12.2",
+    "@types/react": "~18.3.31",
+    "@types/react-dom": "^18.3.7",
     "@types/ws": "^8.18.1",
+    "esbuild": "0.28.2",
     "typescript": "^5.5.0"
   },
   "peerDependencies": {
@@ -61,6 +69,13 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-runtime",
+        "@deepseek-ai/dsh-client-locale"
+      ]
     }
   }
 }
