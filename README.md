@@ -51,11 +51,18 @@ dsh-im-plugin/
 └── package.json
 ```
 
-## 官方 GUI 附件按钮（client 半区，0.1.1）
+## 官方 GUI 附件按钮（client 半区，v2）
 
-通过官方 slots 席位 `conversation.input.attachments` 注入 📎 按钮：点击唤起系统文件选择器，
-文件交给席位自带的 `onAddImages` 官方回调（四重限额校验/toast/草稿全走官方链路），另保留
-缩略栏、整页拖拽邀请与原图灯箱。注册以 `priority: -1` 遮蔽官方 occupant，插件卸载即自动回归官方实现。
+通过官方 slots 席位 `conversation.input.attachments` 注入 📎 按钮（`priority: -1` 遮蔽官方 occupant，
+插件卸载即自动回归官方实现）。v2 两项裁决：
+
+- **按钮 dock 至输入卡底部工具行**：mount 后结构探测 `[data-composer-card] → [data-input-scroll]
+  → nextElementSibling(工具行) → firstElementChild(tools)`，以 React `createPortal` 挂入（卸载自动回收）；
+  任一环缺失则回退席位原位渲染并 `console.warn`（不白屏）。样式对齐官方 `＋` 工具按钮（28px 圆形）。
+- **任意文件分流**：`image/*` 走席位 `onAddImages` 官方链路（四重限额不变）；文本类
+  （MIME text/ ∪ 扩展名白名单 ∪ 无扩展名 ≤1MB UTF-8 fatal 试探）且 ≤512KB 经 `readAsText`
+  追加写入输入框草稿（native setter + input 事件，React 受控组件标准外部写值法）；其余二进制
+  POST `/api/upload` 后把 `[附件已上传] … 服务器路径: …` 写进草稿。错误一律页面内 toast，不静默。
 
 - 源：`client/composer-attach.tsx`（唯一事实源）｜产物：`lib/client.js`（`window.__ModuleLoader__.load` 形态）
 - 接入链：`package.json > dsh.client {platform:"web", inject:[runtime, locale]}` + `exports["./client"]` →
@@ -63,7 +70,10 @@ dsh-im-plugin/
   `window.__DSH_BOOT__` → 伺服 `/plugins/dsh-im-plugin/client.js`。**包级声明变更需重启 dsh 生效**；
   之后仅改产物内容可经 client-hmr 热更（rev 变化）。
 - 构建 / 验证：`pnpm run build:client && pnpm run typecheck:client && node scripts/verify-client.mjs`
-- 考证依据：`.audit/research-v2/ETA_INPUT_CAPABILITY.md`（席位契约 §5.2、wire 白名单 §4.1）
+  （沙箱内 pnpm 钩子触发隐式 install 会因私包 404 失败时，直接调 `node scripts/build-client.mjs` 与
+  `node_modules/.bin/tsc -p tsconfig.client.json`）
+- 考证依据：`.audit/research-v2/ETA_INPUT_CAPABILITY.md`（席位契约 §5.2、wire 白名单 §4.1、
+  InputBar DOM 结构 :3974-4069）
 
 
 ## 快速开始
@@ -137,7 +147,7 @@ http://127.0.0.1:3081/mobile
 |------|------|
 | `GET /mobile` | 移动端页面（免认证） |
 | `GET /api/health` | 健康检查（免认证） |
-| `POST /api/upload` | multipart 单文件上传 |
+| `POST /api/upload` | multipart 单文件上传（响应含 `path` 服务器绝对路径，GUI 客户端写进草稿供 agent 读取） |
 | `GET /attachments/:user/:file` | 已上传附件读取 |
 | `GET /api/chats?userId=` | 会话列表（与 `/chat bind` 序号同源） |
 | `GET /api/history/:sessionId?offset&limit` | 会话历史（user/assistant 消息） |

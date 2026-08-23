@@ -382,7 +382,7 @@ export function createWebChannel(config: WebChannelConfig, ctx: Context, bridgeA
     return Boolean(presented) && presented === token
   }
 
-  /** POST /api/upload：multipart/form-data 单文件上传 → 存附件目录 → 返回可访问 URL */
+  /** POST /api/upload：multipart/form-data 单文件上传 → 存附件目录 → 返回可访问 URL 与服务器绝对路径 */
   async function handleUpload(req: IncomingMessage, res: ServerResponse) {
     const contentType = req.headers['content-type'] || ''
     const boundary = extractBoundary(contentType)
@@ -427,6 +427,8 @@ export function createWebChannel(config: WebChannelConfig, ctx: Context, bridgeA
       url: `/attachments/${safeUserId}/${storedName}`,
       fileName: safeName,
       size: filePart.data.length,
+      // v2（Psi 任务书 C 项）：GUI 客户端把服务器绝对路径写进草稿，供 agent 按路径直接读取附件
+      path: join(userDir, storedName),
     }))
   }
 
