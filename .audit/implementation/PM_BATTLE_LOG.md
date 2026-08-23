@@ -559,3 +559,7 @@ Epsilon+Zeta 双双验收通过（详见 commit）。node_modules 恢复完整�
 ① 折叠按钮恒暗色 → 改 prefers-color-scheme 双模式（浅白/暗黑），随官方 UI
 ② Session log 下载按钮窄屏隐藏（选择器 [class*=sessionLogButton]← dsh-session-log-export 包 HeaderAction 插槽源码定位）
 ③ 附件+语音输入：按 plugin design skill 规范开展中（先源码考证 client-ui-input 官方能力现状）
+
+### Eta 中断 + Eta-2 重派（2026-08-22 20:05 +08:00 前后，以 date 为准）
+Eta (11616fa3) 落盘前失败零产出 → Eta-2 (956793cd) 重派同任务书，
+新增铁律「边考证边分段落盘」防成果丢失。v3.1（按钮配色双模式+SessionLog窄屏隐藏）已上线待实测。
