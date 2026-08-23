@@ -581,3 +581,8 @@ Phi (cfbfb47b) 派单：client 模块开发（slots 席位 conversation.input.at
 - Config.voice schema 骨架已入 config.ts（enabled:false 零行为；asrEndpoint/asrModel/mimeHint/maxDurationSeconds 预留）
 - Phi 已同步范围澄清（client 模块不含任何语音代码）
 - 未来启用路径：补 webSchema 运行时字段 + 网关 /api/asr 代理路由 + client 录音按钮（骨架见 ETA 报告 §5.3）
+
+### Phi 交割 — 附件 C-lite 完成（2026-08-23 16:20 +08:00 前后）
+PM 验收抽查通过：产物 14KB 工厂形态/dsh.client 声明/exports 双路径/席位与 onAddImages 特征 6 处/syntax OK。
+注册链：web profile bundles 已含 dsh-im-plugin → 重启后自动入 boot 图（仿真+在线探测双重证明）。
+待指挥官重启 dsh web → 手机强刷验证 📎 按钮（输入卡顶部左侧）。
