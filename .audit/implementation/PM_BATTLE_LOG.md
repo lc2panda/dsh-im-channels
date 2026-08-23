@@ -575,3 +575,9 @@ Eta (11616fa3) 落盘前失败零产出 → Eta-2 (956793cd) 重派同任务书�
 Phi (cfbfb47b) 派单：client 模块开发（slots 席位 conversation.input.attachments 注入 📎 → onAddImages 官方回调）。
 情报：Eta-2 报告骨架 + session-log-export 范例包 + design-plugin 红线自查。
 **Phase B 语音 C-full 待指挥官裁决 ASR 服务来源**（asrEndpoint/asrModel 配置必填，缺失则按红线9响亮失败）。
+
+### 语音裁决落地（2026-08-23 15:30 +08:00 前后）
+指挥官裁决：语音暂缓，先预留接口 ✅
+- Config.voice schema 骨架已入 config.ts（enabled:false 零行为；asrEndpoint/asrModel/mimeHint/maxDurationSeconds 预留）
+- Phi 已同步范围澄清（client 模块不含任何语音代码）
+- 未来启用路径：补 webSchema 运行时字段 + 网关 /api/asr 代理路由 + client 录音按钮（骨架见 ETA 报告 §5.3）
