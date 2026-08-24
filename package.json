@@ -1,7 +1,7 @@
 {
   "name": "dsh-im-plugin",
-  "version": "0.1.0",
-  "description": "DeepSeek Harness IM 接入插件：把各 IM 通道（微信 iLink 是第一个实现）桥接到 dsh agent，实现移动端无缝接管。",
+  "version": "0.4.0",
+  "description": "DeepSeek Harness 多通道 IM 接入插件：微信 iLink 与浏览器 Web Channel 双通道，消息/媒体/命令全量桥接到 dsh agent，支持公网安全部署。",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
