@@ -8,269 +8,222 @@ AI Agent（DeepSeek Harness 等）注意：本仓库支持全自动安装配置�
 
 # dsh-im-plugin
 
-DeepSeek Harness 的 IM（即时通讯）接入插件，支持在个人微信中无缝接管使用 dsh。
+DeepSeek Harness 的多通道 IM 接入插件——把微信与浏览器变成 dsh 的移动入口。
 
-通道架构经过抽象，微信 iLink 是第一通道，后续可无损扩展至钉钉、QQ 等其他 IM。
+通过统一的通道抽象，任意 IM 消息（文本/图片/语音/文件/视频/引用）都能无缝交给 dsh agent 处理，
+回复自动回到原通道；同时提供浏览器 WebSocket 接入（Web Channel），手机浏览器即可获得完整的
+dsh 移动体验。
 
-## 版本
+## 功能特性
 
-- 插件：0.3.0（预设 / 命令 / 多 workspace / 接管会话 / 完整媒体 / 原生 markdown）
-- **Web 通道：0.1.0（浏览器 WebSocket 接入 + 独立移动端 UI，与微信通道并列）**
-- 支持 dsh：0.1.0-rc.7+
-- 微信通道：@wechatbot/wechatbot 2.2.0+（腾讯 iLink Bot API）
+**双通道接入**
 
-## 核心能力（已完整实现）
+- **微信通道**：个人微信扫码即用，支持文本 / 图片 / 语音 / 文件 / 视频 / 引用消息
+- **Web 通道**：浏览器 WebSocket 接入，Token 认证 + 移动端聊天页 + PWA
 
-| 能力 | 实现方式 |
-|------|----------|
-| **Agent 预设** | `ctx.agentPresets.mount()` 挂载默认预设（persona/工具/提示词） |
-| **Slash 命令** | `ctx.commands.execute()` 无缝兼容 dsh 全部命令，另内置 `/workspace` `/chat` `/status` `/帮助` |
-| **多 workspace** | 按 `(channel, user, workspace)` 派生隔离 session，`workspaceRegistry.create/attachSession` 管理归组 |
-| **接管已有对话** | `agents.resume()` 复起任意持久化 session，承担 `/chat bind` 模式，与 GUI/web 支持同一份上下文 |
-| **完整媒体** | 图片/语音转文字/文件/视频下载至 workspace、引用提取、出站自动路由（image/video/file/url） |
-| **输入状态** | `sendTyping/stopTyping`（企业微信平台特性） |
-| **原生 markdown** | 微信原生支持 md 渲染，默认保留原始文本（`stripMarkdown: false`） |
-| **超长分段** | 超过单条字符上限自动按段落切多条，巨长再转 `.txt` 附加文件 |
-| **一次性回发** | iLink 协议无编辑/追加端点，整轮完成后一次性发回（避免多段刷屏） |
-| **Web 通道** | 浏览器 `ws://`/`wss://` 双向接入；自带独立移动端聊天 UI（Safe Area/Dark Mode/PWA）；全消息类型 + 历史/会话列表 API + Token 认证 |
+**Agent 能力**
 
-## 目录结构
+- 预设挂载（persona / 工具 / 提示词 / 模型路由）
+- 多工作空间：按 `(通道, 用户, 工作空间)` 派生隔离会话
+- 接管已有对话：`/chat bind` 直连任意持久化会话，与 GUI 同一份上下文
+- Slash 命令：兼容 dsh 全部原生命令，另内置 `/workspace` `/chat` `/status` `/help`
+- 完整媒体：入站媒体落盘供 agent 读取，图片经 attachments 服务成为真 ImageBlock（多模态看图）
+- 出站智能路由：文本超长自动分段，图片/视频/文件按类型自动发送，巨文本转附件
+
+**官方 GUI 集成（client 半区）**
+
+- 通过官方 slots 席位在 GUI 输入栏注入 📎 附件按钮：图片走官方预览链路，
+  文本文件内容直接进草稿，其他文件上传后把服务器路径写给 agent
+
+## 架构
+
+```
+微信 iLink ──┐                          ┌─ dsh agent（会话/工作空间/命令）
+             ├─ ImChannel 统一接口 ── Bridge ┤
+浏览器 WS ───┘   (wechat.ts / web.ts)    └─ attachments / presets / commands 服务
+```
 
 ```
 dsh-im-plugin/
 ├── src/
-│   ├── index.ts            # 插件入口 apply() + 事件订阅 + 命令注册
-│   ├── config.ts           # Config schema（schemastery 校验）
-│   ├── bridge.ts           # 通道无关桥接层（agent 管理 + 多 workspace 路由 + 命令执行）
-│   ├── types.ts            # 通道抽象接口（ImChannel / ImMessage / ImAttachment / ImSendContent）
+│   ├── index.ts            # 插件入口 apply()：通道装配 + 事件订阅 + 命令注册
+│   ├── config.ts           # Config schema（Schemastery 校验）
+│   ├── bridge.ts           # 通道无关桥接层（agent 生命周期 / 多 workspace 路由 / 命令）
+│   ├── types.ts            # 通道抽象接口（ImChannel / ImMessage / ImSendContent …）
 │   └── channels/
-│       ├── wechat.ts       # 微信 iLink 通道（实现 ImChannel）
-│       ├── web.ts          # Web 通道：WS+HTTP 服务器 / 历史·会话 API / 上传 / TLS
-│       ├── web-client.html # 移动端聊天 UI（单文件，内联 CSS/JS）
-│       ├── sw.js           # PWA Service Worker（静态壳离线缓存）
-│       └── icon-*.png      # PWA 图标（192/512）
-├── dist/                   # @deepseek-ai/dsh-lib build 插件的完整产物
-├── client/                 # 浏览器面（dsh.client）：官方 GUI 输入栏 📎 附件按钮（composer-attach.tsx）
-├── lib/                    # client 构建产物（__ModuleLoader__.load 工厂形态，exports["./client"] 指向此处）
-├── scripts/                # client 构建（esbuild）与产物单元验证脚本
-├── docs/                   # cloudflare-tunnel-deployment.md（外网部署正式指南）
-└── package.json
+│       ├── wechat.ts       # 微信 iLink 通道
+│       ├── web.ts          # Web 通道（WebSocket + HTTP 服务器 / API / 上传 / TLS）
+│       ├── web-client.html # 移动端聊天页（单文件，PWA）
+│       ├── sw.js           # Service Worker
+│       └── icon-*.png      # PWA 图标
+├── client/                 # 浏览器半区：官方 GUI 输入栏 📎 附件按钮
+├── lib/                    # client 构建产物（dsh.client 加载入口）
+├── scripts/                # client 构建 / 单元验证脚本
+├── dist/                   # host 侧编译产物
+└── docs/                   # 部署指南
 ```
 
-> 开发过程文档（调研/作战日志/测试脚本/运维资产）已迁至独立文档层 `../dsh-im-plugin-dev-docs/`，保持插件仓库纯净。
-
-## 官方 GUI 附件按钮（client 半区，v2）
-
-通过官方 slots 席位 `conversation.input.attachments` 注入 📎 按钮（`priority: -1` 遮蔽官方 occupant，
-插件卸载即自动回归官方实现）。v2 两项裁决：
-
-- **按钮 dock 至输入卡底部工具行**：mount 后结构探测 `[data-composer-card] → [data-input-scroll]
-  → nextElementSibling(工具行) → firstElementChild(tools)`，以 React `createPortal` 挂入（卸载自动回收）；
-  任一环缺失则回退席位原位渲染并 `console.warn`（不白屏）。样式对齐官方 `＋` 工具按钮（28px 圆形）。
-- **任意文件分流**：`image/*` 走席位 `onAddImages` 官方链路（四重限额不变）；文本类
-  （MIME text/ ∪ 扩展名白名单 ∪ 无扩展名 ≤1MB UTF-8 fatal 试探）且 ≤512KB 经 `readAsText`
-  追加写入输入框草稿（native setter + input 事件，React 受控组件标准外部写值法）；其余二进制
-  POST `/api/upload` 后把 `[附件已上传] … 服务器路径: …` 写进草稿。错误一律页面内 toast，不静默。
-
-- 源：`client/composer-attach.tsx`（唯一事实源）｜产物：`lib/client.js`（`window.__ModuleLoader__.load` 形态）
-- 接入链：`package.json > dsh.client {platform:"web", inject:[runtime, locale]}` + `exports["./client"]` →
-  `@deepseek-ai/dsh-client-modules` node 半区扫描 loader entry `dsh-im-plugin` → 哈希入
-  `window.__DSH_BOOT__` → 伺服 `/plugins/dsh-im-plugin/client.js`。**包级声明变更需重启 dsh 生效**；
-  之后仅改产物内容可经 client-hmr 热更（rev 变化）。
-- 构建 / 验证：`pnpm run build:client && pnpm run typecheck:client && node scripts/verify-client.mjs`
-  （沙箱内 pnpm 钩子触发隐式 install 会因私包 404 失败时，直接调 `node scripts/build-client.mjs` 与
-  `node_modules/.bin/tsc -p tsconfig.client.json`）
-- 考证依据：`.audit/research-v2/ETA_INPUT_CAPABILITY.md`（席位契约 §5.2、wire 白名单 §4.1、
-  InputBar DOM 结构 :3974-4069）
-
-
 ## 快速开始
+
+### 前置要求
+
+- Node.js ≥ 20、npm ≥ 10
+- DeepSeek Harness（`dsh` CLI）已安装，且 `dsh web` 至少成功启动过一次
+- 微信（个人号，用于扫码登录）
 
 ### 1. 安装到 profile
 
 ```bash
 cd ~/.dsh/profiles/web
-# 若已通过 npm link / pnpm add 安装，检查 node_modules/dsh-im-plugin 是否指向本包
-
-# 体验最新 build：
-bump=`date +%s` # 以最新 src 构建
-cd /Users/panda/Desktop/dsh/dsh-im-plugin && npx tsc -p tsconfig.json && cd -
+npm install <本仓库路径>          # 或 npm link 后 link 到本包
 ```
 
-### 2. 配置 profile
-
-在 `~/.dsh/profiles/web/package.json` 的 `bundles` 中确认含 `dsh-im-plugin`：
+确认 `~/.dsh/profiles/web/package.json` 的 `dsh.profile.bundles` 包含 `"dsh-im-plugin"`：
 
 ```json
-"bundles": [
-  "@deepseek-ai/dsh",
-  "dsh-im-plugin"
-]
+"bundles": ["@deepseek-ai/dsh-base", "@deepseek-ai/dsh-web-app", "dsh-im-plugin"]
 ```
 
-### 3. 启动 dsh
+### 2. 配置通道
 
-```bash
-dsh web
-# 或先用 TUI / headless 测试：dsh headless / dsh tui
-```
-
-按终端提示用微信扫描二维码登录。
-
-## Web Channel 使用指南（浏览器接入）
-
-### 启用
-
-在 profile patch（`~/.dsh/profiles/web/cordis.patch.yml`）中为插件追加：
+在 `~/.dsh/profiles/web/cordis.patch.yml` 中追加（已有该文件则只合并 `config` 段）：
 
 ```yaml
 - id: dsh-im-plugin
   config:
     channels:
+      wechat: {}                 # 微信通道，空对象即全默认
       web:
-        port: 3081            # Web Channel 独立端口（与 GUI 3080 并行）
-        host: 127.0.0.1       # 外网部署保持回环，交由反向代理对外
-        token: '<强随机Token>' # 必填；客户端首帧认证 + HTTP API Bearer 认证共用
+        port: 3081
+        host: 127.0.0.1
+        token: '<强随机 Token，如 openssl rand -hex 16 生成>'
 ```
 
-重启 `dsh web` 后，日志打印访问地址。浏览器打开：
+### 3. 启动并登录
 
+```bash
+dsh web
 ```
-http://127.0.0.1:3081/mobile
-```
 
-首次进入输入 Token 与用户 ID（localStorage 持久化），即得独立移动端聊天界面。
+按终端提示用**微信扫描二维码**完成登录（凭证持久化，后续重启免扫码）。
 
-> **两种部署形态**（按需选择）：
-> - **进程内嵌模式**（本节）：:3081 直接提供自建 IM 聊天页 + API 层
-> - **门禁网关模式**（当前生产形态）：独立网关进程以 `guiProxy` 指向 :3080，公网域名经 Token 门禁后呈现**官方 GUI 移动形态**（推荐，见下方「外网部署」）；此模式下 :3081 仅作 API 层
+### 4. 验证
 
-### 功能
+- 微信：给 bot 发消息，收到回复即通
+- Web：浏览器打开 `http://127.0.0.1:3081/mobile`，输入 Token 后进入聊天页
 
-- **消息**：文本 / 图片 / 文件 / 视频 / 语音上传（multipart → `.im-attachments/<userId>/`）、引用回复（长按菜单）、出站图片/视频/文件自动转下载链接
-- **会话**：侧边栏列表与 `/chat bind 序号` 同源索引、`/chat new` 开新会话、历史消息分页加载
-- **命令**：全部 IM 命令可用（`/help` `/workspace` `/status` `/compact`…）
-- **体验**：Safe Area 刘海屏适配、Dark Mode、虚拟键盘跟随（Visual Viewport）、断线指数重连、打字指示
-- **PWA**：可安装到主屏、静态壳离线缓存（Service Worker）
+> AI Agent 可按 [`docs/INSTALL_SKILL.md`](docs/INSTALL_SKILL.md) 自动完成以上全部步骤
+> （其中微信扫码需人工配合）。
 
-### API 一览（均需 `?token=` 或 `Authorization: Bearer`）
+## 配置参考
 
-| 路由 | 说明 |
+全部字段均可选（未配置即用默认值）：
+
+| 字段 | 默认 | 说明 |
+|------|------|------|
+| `workspace.dir` | `~/.dsh/mobile-workspace` | IM 会话默认工作空间目录 |
+| `workspace.title` | `mobile` | 工作空间显示标题 |
+| `channels.wechat.*` | — | 微信通道：`storageDir` / `logLevel` / `botAgent` / `downloadMedia` |
+| `channels.web.*` | — | Web 通道：`port`(3081) / `host`(127.0.0.1) / `token` / `maxUploadSize`(50MB) / `enableHttps` / `trustProxy` / `corsOrigin` |
+| `agent.preset` | 默认预设 | agent 预设 id |
+| `agent.provider` / `agent.model` | 默认模型选择 | 模型路由 |
+| `maxReplyLength` | `4000` | 单条回复上限，超出按段落分段 |
+| `stripMarkdown` | `false` | 发回前剥离 markdown（微信原生支持 md，默认保留） |
+| `typingIndicator` | `true` | 处理期间发送「正在输入」 |
+| `inboundMedia` | `true` | 入站媒体下载到工作空间供 agent 读取 |
+| `imageAttachments` | `true` | 入站图片成为真 ImageBlock（多模态看图） |
+| `voice` | — | 【预留】语音输入能力（当前版本未实现） |
+
+## 使用指南
+
+### 微信通道
+
+直接给 bot 发消息即可，支持：
+
+| 类型 | 行为 |
 |------|------|
-| `GET /mobile` | 移动端页面（免认证） |
-| `GET /api/health` | 健康检查（免认证） |
-| `POST /api/upload` | multipart 单文件上传（响应含 `path` 服务器绝对路径，GUI 客户端写进草稿供 agent 读取） |
-| `GET /attachments/:user/:file` | 已上传附件读取 |
-| `GET /api/chats?userId=` | 会话列表（与 `/chat bind` 序号同源） |
-| `GET /api/history/:sessionId?offset&limit` | 会话历史（user/assistant 消息） |
-| `ws://…/ws` | WebSocket（首帧 `{type:'auth',userId,token}`） |
+| 文本 / 图片 / 文件 / 视频 | 交给 agent 处理；媒体落盘供其读取，图片多模态直读 |
+| 语音 | 有转写则用文字，否则存为音频文件 |
+| 引用消息 | 自动补全引用上下文 |
+| `/命令` | 优先走命令系统（见下表），未识别按普通文本处理 |
 
-### 外网部署（定案：Cloudflare Tunnel + 门禁网关）
+回复自动发回微信；超长按段落分条，巨文本转 `.txt` 附件。
 
-生产形态：`mharness.easy2ai.com`（CF 边缘 TLS）→ Named Tunnel「dsh-chat」→ **门禁网关 :3082**（Token 门禁 + 流式代理 + 静态缓存）→ 官方 GUI :3080。
-
-- 完整实战指南（授权/建隧道/DNS 路由/launchd 托管/安全模型/故障排查）：[`docs/cloudflare-tunnel-deployment.md`](docs/cloudflare-tunnel-deployment.md)
-- 门禁网关脚本与 Token 凭证：独立开发文档层 `dsh-im-plugin-dev-docs/operations/`
-- 安全模型四层：CF 边缘 TLS → 门禁 Token → GUI fence（网关透明处理）→ 特权面 loopback 锁（settings 公网不可用属官方设计）
-
-> 历史方案调研（国内云厂商/自建 frp/组网/TOP3 评分矩阵）：开发文档层 `research-v2/THETA_DEPLOYMENT_ALTERNATIVES.md`
-
-
-## 内置 DSH 命令（迁移 GUI 可用）
+### Slash 命令
 
 | 命令 | 说明 |
 |------|------|
-| `/workspace` | 列出全部工作空间（编号 / 标题 / 路径 / 会话数 / 当前激活 ✅） |
-| `/workspace use <序号\|标题\|路径>` | 切换激活工作空间（下一条消息将进入该空间的新会话） |
-| `/workspace add <路径> [标题]` | 注册新工作空间（路径+可选标题） |
-| `/status` | 查看当前激活工作空间、预设、模型、是否接管某对话 |
-| `/chat` | 列出当前工作空间下可接管的会话（**已剔除归档**；名字与 web 端一致——`sessionTitle` 服务的 `session/title` 快照；含事件数、live 状态、当前绑定） |
-| `/chat bind <序号\|前缀>` | 接管该会话（**绑定前验证可达性**，失败立即返回原因；后续消息与 GUI/web 同一份上下文） |
-| `/chat new` | 解除接管，同时**强制开全新独立 IM 对话**（新 sessionId，旧会话保留不动） |
-| `/帮助` 或 `/help` | 发回内置使用手册（微信查看；仓库根 `USAGE.md` 同内容） |
-| `/compact` | 压缩会话上下文（原生 dsh-command-compact 命令） |
-| `/goal`、`/feedback`、`/plan` | 标准 dsh 命令，开箱可用 |
+| `/workspace` | 列出全部工作空间 |
+| `/workspace use <序号\|标题\|路径>` | 切换激活工作空间 |
+| `/workspace add <路径> [标题]` | 注册新工作空间 |
+| `/status` | 查看当前工作空间 / 预设 / 模型 / 接管状态 |
+| `/chat` | 列出当前工作空间下可接管的会话 |
+| `/chat bind <序号>` | 接管该会话（与 GUI 同一份上下文） |
+| `/chat new` | 开启全新独立 IM 对话 |
+| `/help`、`/帮助` | 内置使用手册 |
+| `/compact`、`/goal`、`/plan` | dsh 原生命令，开箱可用 |
 
-## 微信消息支持类型
+### Web 通道（浏览器）
 
-### 入站（用户发给 agent）
+启用 `channels.web` 后，浏览器打开 `http://127.0.0.1:3081/mobile`：
 
-| 类型 | 处理方式 |
-|------|----------|
-| 文本 | 直接转发 |
-| `/命令` | 优先 `commands.execute` 解析；未识别回普通文本 followup |
-| 图片 | rc.8：`attachments.saveImages()` 入库 → **真 ImageBlock** 进消息（多模态直接看图）+ 落盘 `.im-attachments/` 双轨；命令也可携带图片（`EncodedImageAttachment`） |
-| 语音 | 转文字文本（若有）→ 模型可读；无转写则保存为 WAV |
-| 文件 | 下载 → 保存到 workspace + 路径注入（agent 可读） |
-| 视频 | 下载 → 保存到 workspace + 路径注入 |
-| 引用消息 | 前缀补全引用上下文（`[引用 xxx: ...]`） |
+- 聊天页支持文本 / 图片 / 任意文件上传、引用回复、历史消息、会话列表
+- 移动端适配：Safe Area、Dark Mode、虚拟键盘跟随、PWA 安装
+- API 层（均需 `?token=` 或 `Authorization: Bearer`）：
 
-### 出站（agent 回复给用户）
+| 路由 | 说明 |
+|------|------|
+| `GET /api/health` | 健康检查（免认证） |
+| `POST /api/upload` | 文件上传（响应含 `path` 服务器绝对路径） |
+| `GET /attachments/:user/:file` | 附件读取 |
+| `GET /api/chats?userId=` | 会话列表 |
+| `GET /api/history/:sessionId` | 会话历史 |
+| `WS /ws` | 实时消息（首帧 `{type:'auth',userId,token}`） |
 
-| 类型 | 处理方式 |
-|------|----------|
-| 文本 | 默认；超长时按段落切多条 |
-| 图片/视频 | 根据 `{buffer, fileName}` 扩展名自动路由 |
-| 文件 | 直接发送 |
-| URL | 直接发送（ilink bot 可渲染链接卡片） |
-| 其他 | 超长转 `.txt` 文件附件 |
+### 官方 GUI 附件按钮
 
-## 配置示例
+插件同时向官方 GUI（dsh web）输入栏注入 📎 附件按钮：图片走官方预览与发送链路；
+文本文件（md/txt/代码等）内容直接写入输入框；其他文件上传到服务器并把绝对路径写给
+agent 读取。按钮经官方 slots 席位注入，卸载插件即自动还原官方 UI。
 
-```yaml
-dsh-im-plugin:
-  workspace:
-    dir: ~/.dsh/mobile-workspace
-    title: mobile
-  channels:
-    wechat:
-      storageDir: ~/.wechatbot
-      logLevel: info
-      botAgent: dsh-im-plugin/0.1.0
-      downloadMedia: true
-  agent:
-    preset: ""           # 空串 = 默认预设（香草")。
-    provider: ""          # 空串 = 默认模型选择
-    model: ""             # 空串 = 默认模型选择
-    maxTokens: 0          # 0 = 不限制（取 dsh 默认）
-  streaming:
-    enabled: true
-    flushChars: 240       # 首段达该字符数且有中文边界即先发
-    flushIntervalMs: 1500 # 间隔该毫秒仍未到边界也强制发一次
-  maxReplyLength: 4000    # 分段长度（超出则转文件）
-  stripMarkdown: true
-  typingIndicator: true
-  inboundMedia: true
-```
+### 公网部署
 
-## 依赖说明
+推荐方案：**Cloudflare Tunnel + 门禁网关**——公网域名经 CF 边缘 TLS 与 Token 门禁后
+呈现官方 GUI 的移动形态（与 PC 同源同数据），微信/Web 通道继续并行可用。
 
-**注意**：本包 `node_modules/@deepseek-ai/` 不需要本地安装任何 dsh 包。所有 `@deepseek-ai/*` 都通过 tsconfig `paths` 映射到全局 dsh 安装目录进行类型检查，运行时由 profile 的 dsh-node_modules 提供。本地不要保留旧版本副本（曾因装到 v0.0.1-rc.1 陈旧版本导致类型混乱）。
+完整实战指南（授权、建隧道、域名路由、launchd 托管、安全模型、故障排查）见
+[`docs/cloudflare-tunnel-deployment.md`](docs/cloudflare-tunnel-deployment.md)。
 
 ## 扩展新通道
 
-Prometheus 流程：实现 `src/types.ts` 中的 `ImChannel` 接口，然后在 `src/index.ts` 的 `apply()` 配置中注入即可。钉钉/QQ/飞书 只需：
+实现 `src/types.ts` 的 `ImChannel` 接口即可接入新平台（钉钉 / QQ / 飞书等）：
 
-1. 引用其 SDK（如 `@dingtalk/dingtalk-sdk`）
-2. 以保持接口签名：`name`, `start()`, `stop()`, `onMessage()`, `send()`, `sendTyping?`
-3. 在 `config.channels` 下新增对应字段即可零改动接入桥接核心。
+```typescript
+const channel: ImChannel = {
+  name: 'dingtalk',                 // 通道标识（用于会话隔离）
+  start(), stop(),                  // 生命周期
+  onMessage(handler),               // 入站：ImMessage → bridge
+  send(userId, content),            // 出站：ImSendContent → 平台
+  sendTyping?(), stopTyping?(),     // 可选：输入状态
+}
+```
 
-## 常见排错
+在 `config.channels` 下新增对应配置字段即可零改动复用桥接核心（agent 管理、
+多 workspace、命令系统、媒体处理全部通用）。
 
-| 报错 | 原因 | 解决 |
-|------|------|------|
-| `PresetMountError ... loader entries failed to apply ... service "systemPrompt" has been registered` | 用户预设 yml 把 `dsh-system-prompt`（服务主包）当 section 注入器重复列条目 | preset 里不允许直接列 dsh-system-prompt 多次（service 在同一 scope 只能提供一个）——把内容并进 `persona.config.text` |
-| `Property 'agents' does not exist on type 'Context'` | Context 类型解析混乱（有两份 cordis） | 别本地装 `@deepseek-ai/*`（已通过 tsconfig paths 映射到全局） |
-| `The default preset "xxx" could not be discovered.` | 默认预设 id 未找到（settings/config.default 指向不存在预设） | 在 `~/.dsh/.agent-presets/` 创建对应 id 目录并完善 `agent.cordis.yml`，或改 config `agent.preset` 指向存在的预设 id |
-| 微信登录成功后发消息无响应 | peer `dsh-llm` 版本不匹配 | 确保 profile 里 `@deepseek-ai/*` 全是 0.1.0-rc.6，与全局 dsh 一致 |
-| `createAgent session_id "..." does not match session id "..."` | sessionId 声明错误 | 查看是否有残留 session files，清理后重试 |
-| WeChat 消息类型异常 | SDK 版本过低 | 升级 `@wechatbot/wechatbot ≥ 2.2.0`，新版支持完整媒体 + 引用 |
-| 预设提示词里的 `{{model}}`/`{{provider}}` 无值 | 未安装 model selection | `installModelSelection(agentCtx, { current: currentSelection })` |
-| `{{cwd}}` 无值 | 未传递 `cwd` 或未关联 workspace | `meta.cwd = workspace.path`，并 `workspace.attachSession(sessionId)` |
+## 常见问题
 
-## 设计与局限
+| 问题 | 说明 |
+|------|------|
+| 微信扫码后无响应 | 检查 `dsh-web.log` 中 wechat 段；确认 `@wechatbot/wechatbot ≥ 2.2.0` |
+| Web 页面 API 403 | 流量需经门禁网关（Origin 改写）而非直连 GUI 端口 |
+| 设置页显示 unavailable | 官方安全设计：配置面仅限本机环回访问，公网属预期行为 |
+| `{{cwd}}` / `{{model}}` 无值 | 确认 agent 创建时传入 `meta.cwd` 并安装了 model selection（bridge 已内置） |
+| 预设未生效 | `agent.preset` 指向的 id 需存在于 `~/.dsh/.agent-presets/` |
 
-- **preset 决定 agent 完整能力**：persona（香草🌿）、工具、提示词、模型路由。`?agent.preset` 可换 id；留空取 `~/.dsh/.agent-presets/` 默认（多预设时按名称排序取首个，或 settings.default 指定）。
-- **接管已有对话**：`/chat bind` 允许微信号直接接管任意持久化会话（`agents.resume()`），与 web 端支持同一份上下文，解决「WeChat 消息不在 web 端显示」的缝合问题。
-- **一次性整轮回发**：iLink 协议无编辑/追加端点，为免多段刷屏，回复在一轮完成后一次性发出。如果未来有 native 流式需求，需推动 iLink 协议拓展（当前不可用）。
-- **一对一聊天**：当前设计为 bot 对私聊；群聊需要消息 routing 策略，暂不支持。
+## 局限性
+
+- 微信通道为一对一私聊设计，群聊消息路由暂不支持
+- iLink 协议无消息编辑/追加端点，回复为整轮一次性发回
+- Web 通道消息线协议仅支持 text 与 image 两类内容块；其他文件以上传路径形式传递
+- GUI 特权配置面（settings/凭据）仅限本机环回访问（官方安全设计）
