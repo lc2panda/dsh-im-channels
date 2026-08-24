@@ -45,11 +45,11 @@ dsh-im-plugin/
 ├── client/                 # 浏览器面（dsh.client）：官方 GUI 输入栏 📎 附件按钮（composer-attach.tsx）
 ├── lib/                    # client 构建产物（__ModuleLoader__.load 工厂形态，exports["./client"] 指向此处）
 ├── scripts/                # client 构建（esbuild）与产物单元验证脚本
-├── docs/                   # 设计与任务跟踪文档
-│   ├── DESIGN.md           # 详细设计规范（含真实 API 佐证）
-│   └── TODO.md             # 当前任务状态
+├── docs/                   # cloudflare-tunnel-deployment.md（外网部署正式指南）
 └── package.json
 ```
+
+> 开发过程文档（调研/作战日志/测试脚本/运维资产）已迁至独立文档层 `../dsh-im-plugin-dev-docs/`，保持插件仓库纯净。
 
 ## 官方 GUI 附件按钮（client 半区，v2）
 
@@ -133,6 +133,10 @@ http://127.0.0.1:3081/mobile
 
 首次进入输入 Token 与用户 ID（localStorage 持久化），即得独立移动端聊天界面。
 
+> **两种部署形态**（按需选择）：
+> - **进程内嵌模式**（本节）：:3081 直接提供自建 IM 聊天页 + API 层
+> - **门禁网关模式**（当前生产形态）：独立网关进程以 `guiProxy` 指向 :3080，公网域名经 Token 门禁后呈现**官方 GUI 移动形态**（推荐，见下方「外网部署」）；此模式下 :3081 仅作 API 层
+
 ### 功能
 
 - **消息**：文本 / 图片 / 文件 / 视频 / 语音上传（multipart → `.im-attachments/<userId>/`）、引用回复（长按菜单）、出站图片/视频/文件自动转下载链接
@@ -153,9 +157,15 @@ http://127.0.0.1:3081/mobile
 | `GET /api/history/:sessionId?offset&limit` | 会话历史（user/assistant 消息） |
 | `ws://…/ws` | WebSocket（首帧 `{type:'auth',userId,token}`） |
 
-### 外网部署
+### 外网部署（定案：Cloudflare Tunnel + 门禁网关）
 
-HTTPS/WSS、Caddy/Nginx/Cloudflare Tunnel 反向代理配置见 [`docs/reverse-proxy-examples.md`](docs/reverse-proxy-examples.md)。
+生产形态：`mharness.easy2ai.com`（CF 边缘 TLS）→ Named Tunnel「dsh-chat」→ **门禁网关 :3082**（Token 门禁 + 流式代理 + 静态缓存）→ 官方 GUI :3080。
+
+- 完整实战指南（授权/建隧道/DNS 路由/launchd 托管/安全模型/故障排查）：[`docs/cloudflare-tunnel-deployment.md`](docs/cloudflare-tunnel-deployment.md)
+- 门禁网关脚本与 Token 凭证：独立开发文档层 `dsh-im-plugin-dev-docs/operations/`
+- 安全模型四层：CF 边缘 TLS → 门禁 Token → GUI fence（网关透明处理）→ 特权面 loopback 锁（settings 公网不可用属官方设计）
+
+> 历史方案调研（国内云厂商/自建 frp/组网/TOP3 评分矩阵）：开发文档层 `research-v2/THETA_DEPLOYMENT_ALTERNATIVES.md`
 
 
 ## 内置 DSH 命令（迁移 GUI 可用）
