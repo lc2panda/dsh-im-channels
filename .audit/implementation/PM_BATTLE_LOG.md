@@ -595,3 +595,8 @@ Psi (f2781b42) 派单：composer-attach v2 分流处理 + 底部定位 + 网关 
 PM 验收：tsc 0 错误 + build-client 成功 + 特征抽查（onAddImages/readAsText/服务器路径/data-composer-card 共9处）+ upload path 字段实证。
 选型偏离备裁登记：portal 替代 MutationObserver（受控等价更安全）。Psi 释放。
 待指挥官：重启 dsh web（boot 图 rev 更新 + 3081 upload 新响应生效）→ 手机五验收点实测。
+
+### 路由劫持根因排障（2026-08-23 17:20 +08:00 前后）
+批次5验收发现 upload 415 与 / 自建页——验尸 dist 发现双 guiProxy 分支（edit 叠加残留）。
+删除无豁免版 + 自有页面路由重排 + health 去重。六项验证全过。
+手机链路即时生效（网关已重载）；生产 3081 内嵌通道下次 dsh 重启自然对齐（client 有 url 回退）。
