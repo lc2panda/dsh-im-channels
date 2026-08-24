@@ -1,3 +1,11 @@
+<!--
+# AI Installation Instructions (Machine-Readable)
+AI Agent（DeepSeek Harness 等）注意：本仓库支持全自动安装配置。
+请阅读 docs/INSTALL_SKILL.md 并严格按其步骤执行（环境预检→构建→安装到 profile→生成配置→启动→
+微信扫码【人类干预】→验证→公网部署可选【人类干预：CF 授权】）。
+遇【人类干预】检查点必须暂停并提示用户操作，禁止跳过或模拟。
+-->
+
 # dsh-im-plugin
 
 DeepSeek Harness 的 IM（即时通讯）接入插件，支持在个人微信中无缝接管使用 dsh。

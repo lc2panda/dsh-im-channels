@@ -1,0 +1,647 @@
+<!-- Input: 无（静态 HTML 文件，由 Web Channel 服务端在 /mobile 伺服）
+     Output: 移动端聊天 UI + WebSocket 客户端（auth 首帧协议；消息收发/文件上传/会话列表/引用/键盘适配/PWA）
+     Pos: Web Channel 客户端入口；与 DSH 官方 GUI 并行的独立移动端界面 -->
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
+  <meta name="theme-color" content="#007aff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>DSH Mobile Chat</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/icon-192.png">
+
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+      --primary: #007aff;
+      --bg: #ffffff;
+      --text: #000000;
+      --border: #e5e5e5;
+      --muted: #666666;
+      --user-bubble: #007aff;
+      --agent-bubble: #e9e9eb;
+      --agent-text: #000000;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #000000;
+        --text: #ffffff;
+        --border: #2c2c2e;
+        --muted: #98989d;
+        --agent-bubble: #2c2c2e;
+        --agent-text: #ffffff;
+      }
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-top: var(--safe-top);
+      padding-left: var(--safe-right); /* 右侧留白由 footer 内边距处理 */
+      overflow: hidden;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+      flex-shrink: 0;
+    }
+    header h1 { font-size: 17px; font-weight: 600; flex: 1; }
+    #status { font-size: 12px; color: var(--muted); }
+    #status.connected { color: #34c759; }
+    #status.disconnected { color: #ff3b30; }
+    .icon-btn {
+      min-width: 44px; min-height: 44px;
+      border: none; background: transparent;
+      font-size: 20px; cursor: pointer; border-radius: 10px;
+    }
+    .icon-btn:active { background: rgba(127,127,127,.15); }
+
+    /* ---------- 侧边栏（CLIENT-05） ---------- */
+    #sidebar {
+      position: fixed; z-index: 1000;
+      top: 0; left: -82vw; width: 82vw; max-width: 340px; height: 100vh;
+      background: var(--bg); border-right: 1px solid var(--border);
+      transition: left .28s ease; display: flex; flex-direction: column;
+      padding-top: var(--safe-top); padding-bottom: var(--safe-bottom);
+    }
+    #sidebar.open { left: 0; box-shadow: 8px 0 32px rgba(0,0,0,.25); }
+    #sidebar h2 {
+      font-size: 15px; padding: 14px 16px 8px; color: var(--muted);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    #sidebar h2 button {
+      min-width: auto; min-height: 32px; padding: 4px 12px; font-size: 13px;
+      border-radius: 16px;
+    }
+    #chat-list { flex: 1; overflow-y: auto; }
+    .chat-item {
+      padding: 12px 16px; border-bottom: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 3px; cursor: pointer;
+      min-height: 56px; justify-content: center;
+    }
+    .chat-item:active { background: rgba(127,127,127,.12); }
+    .chat-item .row1 { display: flex; align-items: center; gap: 6px; }
+    .chat-item strong {
+      font-size: 14px; font-weight: 600; flex: 1;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .chat-item .dot { width: 8px; height: 8px; border-radius: 50%; background: #c7c7cc; flex-shrink: 0; }
+    .chat-item .dot.live { background: #34c759; }
+    .chat-item.bound { border-left: 3px solid var(--primary); }
+    .chat-item span.meta { font-size: 12px; color: var(--muted); }
+    #sidebar-mask {
+      position: fixed; inset: 0; z-index: 999;
+      background: rgba(0,0,0,.35); display: none;
+    }
+    #sidebar-mask.show { display: block; }
+
+    main {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .message {
+      max-width: 80%;
+      padding: 11px 15px;
+      border-radius: 18px;
+      word-wrap: break-word;
+      white-space: pre-wrap;
+      animation: slideIn .18s ease-out;
+      position: relative;
+    }
+    @keyframes slideIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+    .message.user { align-self: flex-end; background: var(--user-bubble); color: #fff; }
+    .message.agent { align-self: flex-start; background: var(--agent-bubble); color: var(--agent-text); }
+    .message img { max-width: 100%; max-height: 240px; border-radius: 10px; margin-top: 6px; display: block; }
+    .message a { color: inherit; font-size: 14px; word-break: break-all; display: inline-block; margin-top: 6px; }
+    .quote-chip {
+      display: block; font-size: 12px; opacity: .75;
+      border-left: 3px solid currentColor; padding-left: 8px; margin-bottom: 6px;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .system-notice {
+      align-self: center; padding: 5px 12px;
+      background: rgba(127,127,127,.12); border-radius: 12px;
+      font-size: 12px; color: var(--muted); text-align: center; max-width: 90%;
+    }
+
+    /* 引用徽标（CLIENT-07） */
+    #quote-badge {
+      display: none; align-items: center; gap: 8px;
+      margin: 8px 16px 0; padding: 8px 12px;
+      background: rgba(0,122,255,.1); border-radius: 10px;
+      font-size: 13px; color: var(--primary);
+    }
+    #quote-badge.show { display: flex; }
+    #quote-badge .q-text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #quote-badge button { min-width: 32px; min-height: 32px; background: transparent; color: var(--muted); font-size: 16px; }
+
+    footer {
+      display: flex; align-items: flex-end; gap: 8px;
+      padding: 8px 16px calc(8px + var(--safe-bottom));
+      border-top: 1px solid var(--border); background: var(--bg);
+      flex-shrink: 0; transition: transform .18s ease-out;
+    }
+    #message-input {
+      flex: 1; padding: 10px 16px;
+      border: 1px solid var(--border); border-radius: 20px;
+      font-size: 16px; min-height: 42px; max-height: 120px;
+      resize: none; background: var(--bg); color: var(--text);
+      font-family: inherit; line-height: 1.4;
+    }
+    #message-input:focus { outline: none; border-color: var(--primary); }
+    button {
+      min-width: 48px; min-height: 42px;
+      border: none; background: var(--primary); color: #fff;
+      border-radius: 21px; font-size: 14px; font-weight: 600; cursor: pointer;
+    }
+    button:active { opacity: .7; }
+    #attach-btn { background: transparent; color: var(--primary); font-size: 22px; min-width: 42px; }
+    #file-input { display: none; }
+
+    .error-banner {
+      position: fixed; top: var(--safe-top); left: 0; right: 0;
+      padding: 12px 16px; background: #ff3b30; color: #fff;
+      text-align: center; font-size: 14px; z-index: 2000;
+      animation: slideDown .3s ease-out;
+    }
+    @keyframes slideDown { from { transform: translateY(-100%);} to { transform: none; } }
+
+    /* 长按菜单（CLIENT-07） */
+    .context-menu {
+      position: fixed; z-index: 1500;
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 12px; overflow: hidden;
+      box-shadow: 0 8px 32px rgba(0,0,0,.25);
+      display: flex; flex-direction: column; min-width: 120px;
+    }
+    .context-menu button {
+      background: transparent; color: var(--text);
+      border-radius: 0; text-align: left;
+      padding: 12px 16px; min-height: 44px; font-weight: 400;
+    }
+    .context-menu button:active { background: rgba(127,127,127,.15); }
+
+    /* 安装横幅（PWA-03） */
+    #install-banner {
+      position: fixed; bottom: calc(72px + var(--safe-bottom)); left: 12px; right: 12px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 14px;
+      padding: 12px 16px; display: none; align-items: center; gap: 10px;
+      box-shadow: 0 8px 24px rgba(0,0,0,.2); z-index: 1400; font-size: 13px;
+    }
+    #install-banner.show { display: flex; }
+    #install-banner span { flex: 1; }
+    #install-banner button { min-width: auto; min-height: 36px; padding: 0 14px; }
+    #install-banner button.later { background: transparent; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <button class="icon-btn" id="menu-btn" aria-label="会话列表">☰</button>
+    <h1>DSH Chat</h1>
+    <span id="status" class="disconnected">未连接</span>
+  </header>
+
+  <!-- 会话列表侧边栏 -->
+  <div id="sidebar-mask"></div>
+  <aside id="sidebar">
+    <h2>会话列表
+      <button id="new-chat-btn">＋ 新会话</button>
+    </h2>
+    <div id="chat-list"></div>
+  </aside>
+
+  <main id="messages"></main>
+
+  <!-- 引用徽标 -->
+  <div id="quote-badge">
+    <span class="q-text" id="quote-text"></span>
+    <button id="quote-cancel" aria-label="取消引用">✕</button>
+  </div>
+
+  <footer id="input-area">
+    <button id="attach-btn" title="上传文件" aria-label="上传文件">📎</button>
+    <textarea id="message-input" placeholder="输入消息..." rows="1"></textarea>
+    <button id="send-btn">发送</button>
+  </footer>
+
+  <input type="file" id="file-input" multiple accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.txt">
+
+  <!-- PWA 安装横幅 -->
+  <div id="install-banner">
+    <span>📲 将 DSH Chat 安装到主屏幕，体验更佳</span>
+    <button id="install-yes">安装</button>
+    <button class="later" id="install-no">稍后</button>
+  </div>
+
+  <script>
+    'use strict'
+    // ---------- 身份（localStorage 持久化） ----------
+    const TOKEN = localStorage.getItem('dsh_token') || prompt('请输入 Token（服务端 cordis.yml 中配置）:') || ''
+    const USER_ID = localStorage.getItem('dsh_userId') || prompt('请输入用户ID（标识您的会话）:') || ''
+    if (TOKEN) localStorage.setItem('dsh_token', TOKEN)
+    if (USER_ID) localStorage.setItem('dsh_userId', USER_ID)
+
+    const $ = (id) => document.getElementById(id)
+    const messagesEl = $('messages')
+    const inputEl = $('message-input')
+    const statusEl = $('status')
+
+    let ws = null
+    let isConnected = false
+    let reconnectAttempts = 0
+    const MAX_RECONNECT = 5
+    /** 当前查看的会话（用于历史加载与绑定提示） */
+    let currentSessionId = null
+    /** 待发送引用（CLIENT-07） */
+    let pendingQuote = null
+
+    // ---------- WebSocket ----------
+    function connect() {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:'
+      updateStatus('连接中...', 'disconnected')
+      ws = new WebSocket(`${proto}//${location.host}/ws`)
+
+      ws.onopen = () => {
+        console.log('[WS] 已连接')
+        ws.send(JSON.stringify({ type: 'auth', userId: USER_ID, token: TOKEN }))
+      }
+
+      ws.onmessage = (e) => {
+        try { handleMessage(JSON.parse(e.data)) } catch (err) { console.error('[WS] 消息解析失败:', err) }
+      }
+
+      ws.onerror = () => updateStatus('连接错误', 'disconnected')
+
+      ws.onclose = () => {
+        isConnected = false
+        updateStatus('已断开', 'disconnected')
+        if (++reconnectAttempts <= MAX_RECONNECT) {
+          const delay = Math.min(1000 * 2 ** reconnectAttempts, 30000)
+          updateStatus(`${delay / 1000}s 后重连(${reconnectAttempts})`, 'disconnected')
+          setTimeout(connect, delay)
+        } else {
+          showError('连接已断开，请刷新页面重试')
+        }
+      }
+    }
+
+    function updateStatus(text, cls) {
+      statusEl.textContent = text
+      statusEl.className = cls || ''
+      if (cls === 'connected') isConnected = true
+    }
+
+    function handleMessage(msg) {
+      switch (msg.type) {
+        case 'ready':
+          reconnectAttempts = 0
+          updateStatus('已连接', 'connected')
+          loadChats()
+          break
+        case 'message': {
+          const atts = msg.attachments || (msg.attachment ? [msg.attachment] : [])
+          appendMessage({ sender: msg.sender || 'agent', text: msg.text || '', attachments: atts, quote: msg.quote })
+          if (isCommandText(msg.text)) appendSystemNotice('命令已执行（见上方回复）')
+          break
+        }
+        case 'typing':
+          if (!msg.status) updateStatus('已连接', 'connected')
+          else statusEl.textContent = '对方输入中...'
+          break
+        case 'system':
+          appendSystemNotice(msg.text || msg.message || '')
+          break
+        case 'error':
+          showError(msg.message || '发生错误')
+          break
+      }
+    }
+
+    function isCommandText(t) { return typeof t === 'string' && t.startsWith('/') }
+
+    // ---------- 渲染 ----------
+    function appendMessage({ sender, text, attachments, quote }) {
+      const div = document.createElement('div')
+      div.className = `message ${sender}`
+      div.dataset.sender = sender
+
+      if (quote && (quote.title || quote.text)) {
+        const chip = document.createElement('span')
+        chip.className = 'quote-chip'
+        chip.textContent = `↩ ${quote.title || '引用'}：${(quote.text || '').slice(0, 60)}`
+        div.appendChild(chip)
+      }
+      if (text) div.appendChild(Object.assign(document.createElement('p'), { textContent: text }))
+
+      for (const att of attachments || []) {
+        if (!att?.url) continue
+        if (att.type === 'image') {
+          const img = document.createElement('img')
+          img.src = att.url
+          img.loading = 'lazy'
+          img.alt = att.fileName || '图片'
+          img.onclick = () => window.open(img.src, '_blank')
+          div.appendChild(img)
+        } else {
+          const a = document.createElement('a')
+          a.href = `${att.url}${att.url.includes('?') ? '&' : '?'}token=${encodeURIComponent(TOKEN)}`
+          a.textContent = `📎 ${att.fileName || att.url}`
+          a.target = '_blank'
+          div.appendChild(a)
+        }
+      }
+      if (!text && !(attachments || []).length && !quote) {
+        div.appendChild(Object.assign(document.createElement('p'), { textContent: '(空消息)' }))
+      }
+      messagesEl.appendChild(div)
+      scrollToBottom()
+    }
+
+    function appendSystemNotice(text) {
+      if (!text) return
+      const div = document.createElement('div')
+      div.className = 'system-notice'
+      div.textContent = text
+      messagesEl.appendChild(div)
+      scrollToBottom()
+    }
+
+    function scrollToBottom() { messagesEl.scrollTop = messagesEl.scrollHeight }
+
+    function showError(message) {
+      document.querySelector('.error-banner')?.remove()
+      const banner = document.createElement('div')
+      banner.className = 'error-banner'
+      banner.textContent = message
+      document.body.appendChild(banner)
+      setTimeout(() => banner.remove(), 5000)
+    }
+
+    // ---------- 历史与会话列表 ----------
+    async function api(path) {
+      const sep = path.includes('?') ? '&' : '?'
+      const res = await fetch(`${path}${sep}token=${encodeURIComponent(TOKEN)}`)
+      if (res.status === 401) throw new Error('认证失败：Token 无效')
+      if (!res.ok) throw new Error(`请求失败 ${res.status}`)
+      return res.json()
+    }
+
+    async function loadChats() {
+      try {
+        const data = await api(`/api/chats?userId=${encodeURIComponent(USER_ID)}`)
+        renderChatList(data.chats || [])
+      } catch (err) { console.error('[chats]', err) }
+    }
+
+    function renderChatList(chats) {
+      const list = $('chat-list')
+      list.innerHTML = ''
+      if (!chats.length) {
+        list.innerHTML = '<div class="system-notice" style="margin:16px">暂无会话，发送消息即可开始</div>'
+        return
+      }
+      for (const c of chats) {
+        const item = document.createElement('div')
+        item.className = 'chat-item' + (c.id === currentSessionId ? ' bound' : '')
+        item.innerHTML = `
+          <div class="row1"><i class="dot ${c.live ? 'live' : ''}"></i><strong></strong></div>
+          <span class="meta">${c.events} 条 · 序号 ${c.index}</span>`
+        item.querySelector('strong').textContent = c.title
+        item.onclick = () => switchChat(c)
+        list.appendChild(item)
+      }
+    }
+
+    function switchChat(chat) {
+      currentSessionId = chat.id
+      closeSidebar()
+      sendText(`/chat bind ${chat.index}`, { silentLocal: true, quote: null })
+      appendSystemNotice(`正在切换到「${chat.title}」...`)
+      setTimeout(() => fetchHistory(chat.id), 600)
+      loadChats()
+    }
+
+    async function fetchHistory(sessionId) {
+      try {
+        const data = await api(`/api/history/${encodeURIComponent(sessionId)}?offset=0&limit=50`)
+        messagesEl.innerHTML = ''
+        ;(data.messages || []).forEach((m) => appendMessage(m))
+        scrollToBottom()
+        appendSystemNotice(`已加载 ${data.messages?.length || 0} 条历史`)
+      } catch (err) {
+        console.error('[history]', err)
+        appendSystemNotice('历史加载失败（不影响新消息收发）')
+      }
+    }
+
+    // ---------- 发送 ----------
+    function sendText(text, opts = {}) {
+      if (!text || !ws || ws.readyState !== WebSocket.OPEN) {
+        if (!opts.silentLocal) showError('未连接，消息未发送')
+        return false
+      }
+      const payload = { type: 'message', text }
+      if (pendingQuote) payload.quote = pendingQuote
+      try {
+        ws.send(JSON.stringify(payload))
+        // 命令不进气泡（回复即结果）；普通消息本地乐观回显
+        if (!opts.silentLocal && !isCommandText(text)) {
+          appendMessage({
+            sender: 'user',
+            text,
+            attachments: [],
+            quote: payload.quote ? { ...pendingQuote } : null,
+          })
+        }
+        clearQuote()
+        return true
+      } catch (err) {
+        console.error('[send]', err)
+        showError('消息发送失败')
+        return false
+      }
+    }
+
+    $('send-btn').onclick = () => {
+      const text = inputEl.value.trim()
+      if (!text) return
+      if (sendText(text)) { inputEl.value = ''; inputEl.style.height = 'auto' }
+    }
+    inputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('send-btn').click() }
+    })
+    inputEl.addEventListener('input', () => {
+      inputEl.style.height = 'auto'
+      inputEl.style.height = Math.min(inputEl.scrollHeight, 120) + 'px'
+    })
+
+    // ---------- 文件上传 ----------
+    $('attach-btn').onclick = () => $('file-input').click()
+    $('file-input').onchange = async (e) => {
+      const files = [...e.target.files]
+      e.target.value = ''
+      for (const file of files) {
+        appendSystemNotice(`正在上传: ${file.name} (${(file.size / 1024).toFixed(1)}KB)`)
+        try {
+          const fd = new FormData()
+          fd.append('userId', USER_ID)
+          fd.append('file', file, file.name)
+          const res = await fetch(`/api/upload?token=${encodeURIComponent(TOKEN)}`, { method: 'POST', body: fd })
+          if (!res.ok) throw new Error(`HTTP ${res.status}`)
+          const up = await res.json()
+          ws.send(JSON.stringify({
+            type: 'message',
+            text: `[已上传: ${up.fileName}]`,
+            attachments: [{ type: guessType(file), url: up.url, fileName: up.fileName, size: up.size }],
+          }))
+          appendMessage({
+            sender: 'user',
+            text: `[已上传: ${up.fileName}]`,
+            attachments: [{ type: guessType(file), url: up.url, fileName: up.fileName }],
+          })
+        } catch (err) {
+          console.error('[upload]', err)
+          showError(`上传失败: ${file.name} — ${err.message}`)
+        }
+      }
+    }
+    function guessType(file) {
+      if (file.type.startsWith('image/')) return 'image'
+      if (file.type.startsWith('video/')) return 'video'
+      if (file.type.startsWith('audio/')) return 'voice'
+      return 'file'
+    }
+
+    // ---------- 侧边栏交互（CLIENT-05） ----------
+    function openSidebar() { $('sidebar').classList.add('open'); $('sidebar-mask').classList.add('show'); loadChats() }
+    function closeSidebar() { $('sidebar').classList.remove('open'); $('sidebar-mask').classList.remove('show') }
+    $('menu-btn').onclick = openSidebar
+    $('sidebar-mask').onclick = closeSidebar
+    $('new-chat-btn').onclick = () => {
+      closeSidebar()
+      currentSessionId = null
+      sendText('/chat new', { silentLocal: true, quote: null })
+      appendSystemNotice('正在创建新会话...')
+    }
+
+    // ---------- 虚拟键盘适配（CLIENT-06，Visual Viewport API） ----------
+    if (window.visualViewport) {
+      const vv = window.visualViewport
+      const onVv = () => {
+        const overlap = Math.max(0, window.innerHeight - vv.height - vv.offsetTop)
+        $('input-area').style.transform = overlap > 0 ? `translateY(-${overlap}px)` : ''
+        scrollToBottom()
+      }
+      vv.addEventListener('resize', onVv)
+      vv.addEventListener('scroll', onVv)
+    }
+    inputEl.addEventListener('focus', () => {
+      setTimeout(() => { inputEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); scrollToBottom() }, 300)
+    })
+
+    // ---------- 消息引用（CLIENT-07，长按菜单） ----------
+    let pressTimer = null
+    let longPressed = false
+    messagesEl.addEventListener('touchstart', (e) => {
+      const target = e.target.closest('.message')
+      if (!target) return
+      longPressed = false
+      pressTimer = setTimeout(() => { longPressed = true; showContextMenu(target, e.touches[0]) }, 480)
+    }, { passive: true })
+    messagesEl.addEventListener('touchmove', () => clearTimeout(pressTimer), { passive: true })
+    messagesEl.addEventListener('touchend', () => clearTimeout(pressTimer))
+    messagesEl.addEventListener('contextmenu', (e) => {
+      const target = e.target.closest('.message')
+      if (!target) return
+      e.preventDefault()
+      showContextMenu(target, { clientX: e.clientX, clientY: e.clientY })
+    })
+    document.addEventListener('click', (e) => {
+      if (longPressed) { e.stopPropagation(); longPressed = false }
+      document.querySelectorAll('.context-menu').forEach((m) => m.remove())
+    }, true)
+
+    function showContextMenu(msgEl, pos) {
+      document.querySelectorAll('.context-menu').forEach((m) => m.remove())
+      const menu = document.createElement('div')
+      menu.className = 'context-menu'
+      const senderName = msgEl.dataset.sender === 'user' ? '我' : 'DSH'
+      const snippet = (msgEl.querySelector('p')?.textContent || '').slice(0, 80)
+      menu.innerHTML = `
+        <button data-act="reply">↩ 回复</button>
+        <button data-act="copy">⧉ 复制</button>`
+      menu.style.left = Math.min(pos.clientX, window.innerWidth - 130) + 'px'
+      menu.style.top = Math.min(pos.clientY, window.innerHeight - 110) + 'px'
+      menu.onclick = (ev) => {
+        const act = ev.target.dataset.act
+        if (act === 'reply' && snippet) {
+          pendingQuote = { title: senderName, text: snippet }
+          $('quote-text').textContent = `↩ ${senderName}: ${snippet}`
+          $('quote-badge').classList.add('show')
+          inputEl.focus()
+        } else if (act === 'copy') {
+          navigator.clipboard?.writeText(snippet).catch(() => {})
+          appendSystemNotice('已复制到剪贴板')
+        }
+        menu.remove()
+      }
+      document.body.appendChild(menu)
+    }
+
+    function clearQuote() {
+      pendingQuote = null
+      $('quote-badge').classList.remove('show')
+    }
+    $('quote-cancel').onclick = clearQuote
+
+    // ---------- PWA（PWA-02 注册 / PWA-03 安装提示） ----------
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch((err) => console.warn('[SW] 注册失败:', err))
+    }
+    let deferredPrompt = null
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault()
+      deferredPrompt = e
+      if (!sessionStorage.getItem('dsh_install_dismissed')) $('install-banner').classList.add('show')
+    })
+    $('install-yes').onclick = async () => {
+      $('install-banner').classList.remove('show')
+      if (!deferredPrompt) return
+      deferredPrompt.prompt()
+      await deferredPrompt.userChoice.catch(() => {})
+      deferredPrompt = null
+    }
+    $('install-no').onclick = () => {
+      sessionStorage.setItem('dsh_install_dismissed', '1')
+      $('install-banner').classList.remove('show')
+    }
+
+    // ---------- 启动 ----------
+    connect()
+  </script>
+</body>
+</html>
