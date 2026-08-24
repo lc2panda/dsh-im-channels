@@ -240,10 +240,17 @@ export function createWebChannel(config: WebChannelConfig, ctx: Context, bridgeA
         return
       }
 
-      // GUI 门户模式（独立网关进程）：本网关即官方 GUI 的带 Token 门面，
-      // 除自身健康检查外的一切路径经门禁反代到 GUI——含 /、/mobile 等全部页面
-      if (guiProxy) {
+      const isOwnApi =
+        (req.method === 'POST' && url.pathname === '/api/upload') ||
+        (req.method === 'GET' && url.pathname.startsWith('/attachments/')) ||
+        (req.method === 'GET' && url.pathname.startsWith('/api/history/')) ||
+        (req.method === 'GET' && url.pathname === '/api/chats') ||
+        (req.method === 'POST' && url.pathname === '/api/mobile-probe')
+
+      // GUI 门户模式：非通道自有路径一律经门禁反代到本地 GUI（裁决：公网入口必须 Token 保护）
+      if (guiProxy && !isOwnApi) {
         if (!httpAuthed(req, url)) {
+          // 页面导航 → 门禁输入页；数据类请求 → 401 JSON
           const accept = req.headers.accept || ''
           if (req.method === 'GET' && accept.includes('text/html')) {
             res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
@@ -259,6 +266,8 @@ export function createWebChannel(config: WebChannelConfig, ctx: Context, bridgeA
       }
 
       // ---- 以下为非门户模式（dsh 进程内嵌 web channel）的自有路由 ----
+      // （guiProxy 门户分支统一收敛至下方 isOwnApi 豁免版；此处曾残留一个无豁免的全量代理
+      //   分支，会把自有 API（upload/chats/history）提前劫持给 GUI——批次5 排障已根除）
       if (req.method === 'GET' && (url.pathname === '/mobile' || url.pathname === '/')) {
         const html = await resolveStaticAsset('web-client.html')
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
@@ -291,37 +300,6 @@ export function createWebChannel(config: WebChannelConfig, ctx: Context, bridgeA
             { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
           ],
         }))
-        return
-      }
-      // 健康检查（无需认证）
-      if (req.method === 'GET' && url.pathname === '/api/health') {
-        res.writeHead(200, { 'Content-Type': 'application/json' })
-        res.end(JSON.stringify({ status: 'ok', connections: connections.size }))
-        return
-      }
-
-      const isOwnApi =
-        (req.method === 'POST' && url.pathname === '/api/upload') ||
-        (req.method === 'GET' && url.pathname.startsWith('/attachments/')) ||
-        (req.method === 'GET' && url.pathname.startsWith('/api/history/')) ||
-        (req.method === 'GET' && url.pathname === '/api/chats') ||
-        (req.method === 'POST' && url.pathname === '/api/mobile-probe')
-
-      // GUI 门户模式：非通道自有路径一律经门禁反代到本地 GUI（裁决：公网入口必须 Token 保护）
-      if (guiProxy && !isOwnApi) {
-        if (!httpAuthed(req, url)) {
-          // 页面导航 → 门禁输入页；数据类请求 → 401 JSON
-          const accept = req.headers.accept || ''
-          if (req.method === 'GET' && accept.includes('text/html')) {
-            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
-            res.end(gatePageHtml())
-            return
-          }
-          res.writeHead(401, { 'Content-Type': 'application/json' })
-          res.end(JSON.stringify({ error: 'Unauthorized' }))
-          return
-        }
-        proxyToGui(req, res)
         return
       }
 
